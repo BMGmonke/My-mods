@@ -47,4 +47,18 @@ function Video:Clear(color)
     for _, pixel in ipairs(self.Pixels) do pixel.BackgroundColor3 = color end
 end
 
+-- Applies a flat framebuffer returned by Renderer.Render. Only changed pixels
+-- are assigned, avoiding redundant property writes on every emulated frame.
+function Video:SetFrame(frame)
+    assert(type(frame) == "table" and #frame == self.Width * self.Height,
+        "framebuffer dimensions do not match Video")
+    for i = 1, #frame do
+        local color = frame[i]
+        local pixel = self.Pixels[i]
+        if color and pixel.BackgroundColor3 ~= color then
+            pixel.BackgroundColor3 = color
+        end
+    end
+end
+
 return Video
