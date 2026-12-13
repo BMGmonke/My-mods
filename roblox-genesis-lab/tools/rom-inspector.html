@@ -41,8 +41,8 @@ function download(name,source){
  a.addEventListener("click",()=>setTimeout(()=>URL.revokeObjectURL(url),30000),{once:true});
  $("downloads").appendChild(a);
 }
-$("rom").addEventListener("change",()=>{$("convert").disabled=true;$("place").disabled=true;romBytes=null;$("export").hidden=true;$("downloads").replaceChildren();$("out").textContent=$("rom").files.length?"Inspecting selected ROM…":"Waiting for a ROM…";if($("rom").files.length)$("inspect").click();});
-$("inspect").addEventListener("click",async()=>{
+$("rom").addEventListener("change",()=>{$("convert").disabled=!$("rom").files.length;$("place").disabled=!$("rom").files.length;romBytes=null;$("export").hidden=true;$("downloads").replaceChildren();$("out").textContent=$("rom").files.length?"Selected. Inspecting ROM…":"Waiting for a ROM…";if($("rom").files.length)$("inspect").click();});
+async function inspectSelected(){
  const f=$("rom").files[0];if(!f){$("out").textContent="Choose a ROM or existing SONIC1Rom.rbxmx first.";return}
  const raw=new Uint8Array(await f.arrayBuffer());
  if(/\.(rbxlx?|rbxmx?|xml)$/i.test(f.name)||new TextDecoder().decode(raw.subarray(0,256)).includes("<roblox")){
@@ -83,6 +83,8 @@ $("inspect").addEventListener("click",async()=>{
  ["Reset vector",b.length>=8?"0x"+hex(view.getUint32(4)):"Header truncated"]];
  $("out").textContent=fields.map(([k,v])=>k+": "+v).join("\n");
 });
+$("inspect").addEventListener("click",inspectSelected);
+
 $("convert").addEventListener("click",async()=>{
  if(!romBytes)return;
  const button=$("convert");button.disabled=true;button.textContent="Building emulator package…";
@@ -155,7 +157,8 @@ $("convert").addEventListener("click",async()=>{
 });
 
 $("place").addEventListener("click",async()=>{
- if(!romBytes)return;
+ if(!romBytes)await inspectSelected();
+ if(!romBytes){$("out").textContent+="\n\nPlace build stopped: ROM inspection did not recover valid ROM bytes. Check the message above.";return;}
  const button=$("place");button.disabled=true;button.textContent="Building complete Studio place…";
  $("downloads").replaceChildren();
  try{
