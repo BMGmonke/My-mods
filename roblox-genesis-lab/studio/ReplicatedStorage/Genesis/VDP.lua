@@ -111,7 +111,7 @@ end
 
 function VDP:RunFillDMA(value)
     local reg23=self.Registers[24] or 0
-    if bit32.band(self.Registers[2] or 0,0x10)==0 or bit32.band(bit32.rshift(reg23,6),3)~=2 then return false end
+    if bit32.band(self.Code,0x1F)~=1 or bit32.band(self.Registers[2] or 0,0x10)==0 or bit32.band(bit32.rshift(reg23,6),3)~=2 then return false end
     local length=(self.Registers[20] or 0)+bit32.lshift(self.Registers[21] or 0,8)
     if length==0 then length=65536 end
     local fill=bit32.band(value,0xFF)
@@ -128,7 +128,7 @@ end
 
 function VDP:RunCopyDMA()
     local reg23=self.Registers[24] or 0
-    if bit32.band(self.Registers[2] or 0,0x10)==0 or bit32.band(bit32.rshift(reg23,6),3)~=3 then return false end
+    if bit32.band(self.Code,0x1F)~=1 or bit32.band(self.Registers[2] or 0,0x10)==0 or bit32.band(bit32.rshift(reg23,6),3)~=3 then return false end
     local length=(self.Registers[20] or 0)+bit32.lshift(self.Registers[21] or 0,8)
     if length==0 then length=65536 end
     local source=(self.Registers[22] or 0)+bit32.lshift(self.Registers[23] or 0,8)
