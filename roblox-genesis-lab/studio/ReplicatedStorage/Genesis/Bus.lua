@@ -34,6 +34,10 @@ function Bus:Read8(address)
     if address<0x400000 and self.Cartridge and self.CartridgeSize>0 then
         return bit32.band(self.Cartridge(address%self.CartridgeSize) or 0,255)
     end
+    if address==0xA11100 then return self.Z80BusRequested and 1 or 0 end
+    if address==0xA11101 then return 0 end
+    if address==0xA11200 then return self.Z80ResetReleased and 1 or 0 end
+    if address==0xA11201 then return 0 end
     if address>=0xA00000 and address<=0xA01FFF then
         if self.Z80BusRequested then return self.Z80RAM[address-0xA00000+1] or 0 end
         return 0xFF
@@ -50,6 +54,8 @@ function Bus:Read8(address)
 end
 function Bus:Write8(address,value)
     address=bit32.band(address,0xFFFFFF); value=bit32.band(value,255)
+    if address==0xA11100 then self.Z80BusRequested=bit32.band(value,1)~=0; return end
+    if address==0xA11200 then self.Z80ResetReleased=bit32.band(value,1)~=0; return end
     if address>=0xA00000 and address<=0xA01FFF then
         if self.Z80BusRequested then self.Z80RAM[address-0xA00000+1]=value end
         return
