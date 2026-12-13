@@ -24,7 +24,7 @@ small{color:#aebbd2}
 <pre id="out">Waiting for a ROM…</pre>
 <section id="export" hidden>
 <h2>Studio model ready</h2>
-<p>Import <b>SONIC1Rom.rbxmx</b> into Studio. It contains the ROM, seven Roblox Luau emulator modules, and two startup LocalScripts. Put <b>SONIC1Rom</b> in ReplicatedStorage, then move <b>Runtime.GenesisClient</b> and <b>Runtime.GenesisControls</b> into StarterPlayerScripts. Roblox does not execute LocalScripts from ReplicatedStorage.</p>
+<p>Import <b>SONIC1Rom.rbxmx</b> into Studio. It contains the ROM, seven Roblox Luau emulator modules, and two client-context Scripts. Put <b>SONIC1Rom</b> in ReplicatedStorage; the scripts use <b>RunContext = Client</b> and start from there.</p>
 <div id="downloads"></div>
 </section>
 <small>The ROM is converted locally and is not uploaded. The emulator is experimental; Sonic 1 is not yet confirmed to boot.</small>
@@ -113,9 +113,10 @@ $("convert").addEventListener("click",async()=>{
   ]);
   const count=Math.ceil(romBytes.length/CHUNK);
   let id=1;
-  const item=(className,name,source)=>{
+  const item=(className,name,source,runContext)=>{
    const safe=source.replace(/]]>/g,"]]]]><![CDATA[>");
-   const result='<Item class="'+className+'" referent="RBX'+id+++'"><Properties><string name="Name">'+name+'</string><ProtectedString name="Source"><![CDATA['+safe+']]></ProtectedString></Properties></Item>\n';
+   const run=runContext===undefined?"":'<token name="RunContext">'+runContext+'</token>';
+   const result='<Item class="'+className+'" referent="RBX'+id+++'"><Properties><string name="Name">'+name+'</string>'+run+'<ProtectedString name="Source"><![CDATA['+safe+']]></ProtectedString></Properties></Item>\n';
    return result;
   };
   let xml='<?xml version="1.0" encoding="utf-8"?>\n<roblox version="4">\n<External>null</External>\n<External>nil</External>\n<Item class="Folder" referent="RBX0"><Properties><string name="Name">SONIC1Rom</string></Properties>\n';
@@ -136,8 +137,8 @@ $("convert").addEventListener("click",async()=>{
   client=client.replace('local root=ReplicatedStorage:WaitForChild("Genesis")','local package=ReplicatedStorage:WaitForChild("SONIC1Rom")\n    local root=package:WaitForChild("Genesis")');
   client=client.replace('local romFolder=ReplicatedStorage:WaitForChild("GenesisROM")','local romFolder=package:WaitForChild("GenesisROM")');
   if(client===runtimeSources[0][1])throw new Error("Client runner package paths were not patched; refusing to build a broken model.");
-  xml+=item("LocalScript","GenesisClient",client);
-  xml+=item("LocalScript","GenesisControls",runtimeSources[1][1]);
+  xml+=item("Script","GenesisClient",client,2);
+  xml+=item("Script","GenesisControls",runtimeSources[1][1],2);
   xml+='</Item>\n</Item>\n</roblox>';
   const blob=new Blob([xml],{type:"application/xml;charset=utf-8"});
   const url=URL.createObjectURL(blob),a=document.createElement("a");
@@ -145,7 +146,7 @@ $("convert").addEventListener("click",async()=>{
   a.addEventListener("click",()=>setTimeout(()=>URL.revokeObjectURL(url),30000),{once:true});
   $("downloads").appendChild(a);
   $("export").hidden=false;
-  $("out").textContent+="\n\nBuilt "+count+" ROM chunks, 7 emulator modules, and 2 LocalScripts into one model. Put SONIC1Rom in ReplicatedStorage, then move Runtime.GenesisClient and Runtime.GenesisControls into StarterPlayerScripts. The current emulator core is experimental and Sonic 1 boot is not yet confirmed.";
+  $("out").textContent+="\n\nBuilt "+count+" ROM chunks, 7 emulator modules, and 2 client-context Scripts into one model. Put SONIC1Rom in ReplicatedStorage; both scripts have RunContext=Client and start there. The current emulator core is experimental and Sonic 1 boot is not yet confirmed.";
  }catch(error){
   $("out").textContent+="\n\nBUILD FAILED: "+String(error);
  }finally{
