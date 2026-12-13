@@ -153,7 +153,33 @@ function CPU:Step()
     local top=bit32.rshift(op,12)
     local cycles=4
 
-    if top==0 and (bit32.band(op,0xF100)==0x0100 or bit32.band(op,0xFF00)==0x0800) and bit32.band(bit32.rshift(op,3),7)~=1 then
+    if top==0 and bit32.band(op,0xF138)==0x0108 then
+        local opmode=bit32.band(bit32.rshift(op,6),3)
+        local bits=(opmode==0 or opmode==2) and 16 or 32
+        local reg=bit32.band(bit32.rshift(op,9),7)+1
+        local address=bit32.band(self.A[bit32.band(op,7)+1]+sx16(self:Fetch16()),0xFFFFFFFF)
+        if opmode<2 then
+            local value=0
+            if bits==16 then value=self:Read8(address)*256+self:Read8(address+2)
+            else
+                value=self:Read8(address)*16777216+self:Read8(address+2)*65536+self:Read8(address+4)*256+self:Read8(address+6)
+            end
+            self.D[reg]=bit32.bor(bit32.band(self.D[reg],bits==16 and 0xFFFF0000 or 0),value)
+        else
+            local value=self.D[reg]
+            if bits==16 then
+                self:Write8(address,bit32.band(bit32.rshift(value,8),255))
+                self:Write8(address+2,bit32.band(value,255))
+            else
+                self:Write8(address,bit32.band(bit32.rshift(value,24),255))
+                self:Write8(address+2,bit32.band(bit32.rshift(value,16),255))
+                self:Write8(address+4,bit32.band(bit32.rshift(value,8),255))
+                self:Write8(address+6,bit32.band(value,255))
+            end
+        end
+        cycles=bits==32 and 24 or 16
+
+    elseif top==0 and (bit32.band(op,0xF100)==0x0100 or bit32.band(op,0xFF00)==0x0800) and bit32.band(bit32.rshift(op,3),7)~=1 then
         local dynamic=bit32.band(op,0x0100)~=0
         local bitNumber
         if dynamic then bitNumber=bit32.band(self.D[bit32.band(bit32.rshift(op,9),7)+1],0xFFFFFFFF)
