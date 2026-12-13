@@ -50,9 +50,12 @@ local ok,err=pcall(function()
     statusGui(string.format("GENESIS CORE STARTED | ROM %d bytes | %d chunks",cart.Size,cart.ChunkCount),false)
 
     local elapsed=0
+    local framePhase=0
     while true do
         local dt=RunService.Heartbeat:Wait()
         elapsed+=dt
+        framePhase=(framePhase+dt)%(1/60)
+        vdp:SetVBlank(framePhase<(1/60)*0.12)
         if machine.Running then
             machine:RunInstructions(4000)
         end
