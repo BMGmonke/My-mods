@@ -19,7 +19,7 @@ small{color:#aebbd2}
 <body><main>
 <h1>Sonic 1 Roblox Studio Place Builder</h1>
 <p>Select a local .bin/.gen ROM or the existing SONIC1Rom.rbxmx. ROM bytes stay in your browser; emulator source is fetched from this project to build the package.</p>
-<input id="rom" type="file" accept=".bin,.gen,.md,.rbxmx,.xml">
+<input id="rom" type="file" accept=".bin,.gen,.md,.rbxl,.rbxlx,.rbxlx.xml,.rbxmx,.rbxmx.xml,.xml">
 <div><button id="inspect">Inspect ROM</button><button id="convert" disabled>Build ROM model (.rbxmx)</button><button id="place" disabled>Build full Studio place (.rbxlx)</button></div>
 <pre id="out">Waiting for a ROM…</pre>
 <section id="export" hidden>
@@ -45,9 +45,9 @@ $("rom").addEventListener("change",()=>{$("convert").disabled=!$("rom").files.le
 $("inspect").addEventListener("click",async()=>{
  const f=$("rom").files[0];if(!f){$("out").textContent="Choose a ROM or existing SONIC1Rom.rbxmx first.";return}
  const raw=new Uint8Array(await f.arrayBuffer());
- if(/\.(rbxmx|xml)$/i.test(f.name)||new TextDecoder().decode(raw.subarray(0,80)).includes("<roblox")){
+ if(/\.(rbxlx?|rbxmx?|xml)$/i.test(f.name)||new TextDecoder().decode(raw.subarray(0,256)).includes("<roblox")){
   const doc=new DOMParser().parseFromString(new TextDecoder().decode(raw),"application/xml");
-  if(doc.querySelector("parsererror")){$("out").textContent="Invalid RBXMX/XML file.";return}
+  if(doc.querySelector("parsererror")){$("out").textContent="Invalid Roblox XML file. Binary .rbxl files are not XML; open and save them as XML (.rbxlx) in Studio first.";return}
   const modules=[...doc.querySelectorAll('Item[class="ModuleScript"]')];
   const prop=(item,tag,name)=>item.querySelector('Properties > '+tag+'[name="'+name+'"]')?.textContent||"";
   const byName=new Map(modules.map(item=>[prop(item,"string","Name"),prop(item,"ProtectedString","Source")]));
@@ -66,11 +66,11 @@ $("inspect").addEventListener("click",async()=>{
    if(values.length!==expected){$("out").textContent=name+" has "+values.length+" bytes; expected "+expected+".";return}
    restored.set(values,i*chunkSize);
   }
-  romBytes=restored;$("convert").disabled=false;
+  romBytes=restored;$("convert").disabled=false;$("place").disabled=false;
   $("out").textContent="Loaded existing Studio model: "+f.name+"\nROM bytes recovered: "+byteLength+"\nROM chunks: "+count+"\nThe ROM remains local to this browser.";
   return;
  }
- romBytes=raw;$("#convert").disabled=false;$("#place").disabled=false;
+ romBytes=raw;$("convert").disabled=false;$("place").disabled=false;
  const b=romBytes,view=new DataView(b.buffer,b.byteOffset,b.byteLength);
  let sum=0;for(let i=0;i+1<b.length;i+=2)sum=(sum+((b[i]<<8)|b[i+1]))>>>0;
  const text=(o,n)=>Array.from(b.slice(o,o+n),x=>x>=32&&x<=126?String.fromCharCode(x):".").join("");
@@ -154,10 +154,10 @@ $("convert").addEventListener("click",async()=>{
  }
 });
 
-$("#place").addEventListener("click",async()=>{
+$("place").addEventListener("click",async()=>{
  if(!romBytes)return;
- const button=$("#place");button.disabled=true;button.textContent="Building complete Studio place…";
- $("#downloads").replaceChildren();
+ const button=$("place");button.disabled=true;button.textContent="Building complete Studio place…";
+ $("downloads").replaceChildren();
  try{
   const base="https://raw.githubusercontent.com/BMGmonke/My-mods/main/roblox-genesis-lab/studio/";
   const files=[
@@ -209,14 +209,14 @@ $("#place").addEventListener("click",async()=>{
    "</Item>\n</roblox>";
   const blob=new Blob([xml],{type:"application/xml;charset=utf-8"});
   const url=URL.createObjectURL(blob),a=document.createElement("a");
-  a.href=url;a.download="SONIC1.rbxlx";a.textContent="Download complete Studio place: SONIC1.rbxlx";
+  a.href=url;a.download="SONIC1.rbxlx";a.textContent="Download complete Studio place (XML): SONIC1.rbxlx";
   a.addEventListener("click",()=>setTimeout(()=>URL.revokeObjectURL(url),60000),{once:true});
-  $("#downloads").appendChild(a);$("#export").hidden=false;
-  $("#out").textContent+="\n\nBuilt SONIC1.rbxlx: "+count+" ROM chunks, 7 emulator ModuleScripts, and 2 LocalScripts placed in StarterPlayerScripts. Open the file directly in Roblox Studio. The emulator is experimental; Sonic 1 boot is not yet confirmed.";
+  $("downloads").appendChild(a);$("export").hidden=false;
+  $("out").textContent+="\n\nBuilt XML Studio place SONIC1.rbxlx: "+count+" ROM chunks, 7 emulator ModuleScripts, and 2 LocalScripts placed in StarterPlayerScripts. Open the file directly in Roblox Studio. The emulator is experimental; Sonic 1 boot is not yet confirmed.";
  }catch(error){
-  $("#out").textContent+="\n\nPLACE BUILD FAILED: "+String(error);
+  $("out").textContent+="\n\nPLACE BUILD FAILED: "+String(error);
  }finally{
-  button.disabled=false;button.textContent="Build full Studio place (.rbxlx)";
+  button.disabled=false;button.textContent="Build full Studio place (XML .rbxlx)";
  }
 });
 </script></body></html>
