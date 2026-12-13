@@ -53,6 +53,7 @@ local ok,err=pcall(function()
     local elapsed=0
     local frameAccumulator=0
     local frameNumber=0
+    local stopReported=false
     while true do
         local dt=RunService.Heartbeat:Wait()
         elapsed+=dt
@@ -69,9 +70,11 @@ local ok,err=pcall(function()
             elapsed=0
             video:SetFrame(Renderer.Render(vdp,160,112))
         end
-        if cpu.Stopped then
-            statusGui("CPU STOP instruction reached; interrupt handling is not implemented yet.",true)
-            machine.Running=false
+        if cpu.Stopped and not stopReported then
+            stopReported=true
+            statusGui("CPU is waiting for an enabled hardware interrupt.",false)
+        elseif not cpu.Stopped then
+            stopReported=false
         end
     end
 end)
