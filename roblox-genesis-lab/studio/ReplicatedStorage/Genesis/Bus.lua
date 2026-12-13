@@ -5,6 +5,7 @@ function Bus.new()
     return setmetatable({Cartridge=nil,CartridgeSize=0,RAM=table.create(65536,0),VDP=nil,InputReader=nil,Pad1TH=true,Pad1Control=0},Bus)
 end
 function Bus:AttachVDP(vdp) self.VDP=vdp end
+function Bus:GetInterruptLevel() return self.VDP and self.VDP:InterruptLevel() or 0 end
 function Bus:SetInputReader(reader) self.InputReader=reader end
 function Bus:MountCartridge(byteReader,size)
     assert(type(byteReader)=="function","byteReader must be a function")
