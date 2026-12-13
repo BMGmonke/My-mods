@@ -132,7 +132,7 @@ function CPU:Step()
     local top=bit32.rshift(op,12)
     local cycles=4
 
-    if top==0 and bit32.band(op,0x0F00)~=0 then
+    if top==0 and bit32.band(op,0x0F00)<=0x0C00 and bit32.band(op,0x003F)~=0x003C and bit32.band(op,0x003F)~=0x007C then
         local operation=bit32.band(bit32.rshift(op,8),0x0F)
         local sizeCode=bit32.band(bit32.rshift(op,6),3)
         if sizeCode>2 then error(string.format("Illegal immediate size at %06X",at)) end
@@ -239,7 +239,7 @@ function CPU:Step()
             elseif top==11 then result=bit32.bxor(dst,src); updateLogicFlags(self,result,bits)
             elseif top==9 then result=dst-src; updateArithmeticFlags(self,dst,src,result,bits,true,true)
             else result=dst+src; updateArithmeticFlags(self,dst,src,result,bits,false,true) end
-            if top~=11 or top==11 then self:WriteEA(ea,result) end
+            self:WriteEA(ea,result)
             cycles=bits==32 and 12 or 8
         else
             error(string.format("Unsupported ALU opmode %04X at %06X",op,at))
