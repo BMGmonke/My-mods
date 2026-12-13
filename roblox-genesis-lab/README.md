@@ -13,7 +13,7 @@ A Roblox-native Sega Genesis / Mega Drive emulator experiment. Output uses Roblo
 - `Video.lua`: GUI framebuffer output.
 - `GenesisControls.client.lua`: touch D-pad, A/B/C, Start, and keyboard input.
 - `GenesisClient.client.lua`: client-side ROM loading, CPU/VDP setup, execution loop, and GUI rendering.
-- `tests/M68K.smoke.lua`: small deterministic instruction smoke test to run in Studio.
+- `tests/M68K.smoke.lua` and `tests/VDP.smoke.lua`: small CPU and VDP/DMA smoke tests to run in Studio.
 
 ## Honest compatibility status
 
