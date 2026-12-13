@@ -170,7 +170,40 @@ function CPU:Step()
         end
         cycles=bits==32 and 12 or 8
 
-    elseif top==4 and bit32.band(op,0xFB80)==0x4880 then
+    elseif op==0x003C or op==0x007C or op==0x023C or op==0x027C or op==0x0A3C or op==0x0A7C then
+        local immediate=self:Fetch16()
+        local kind=bit32.band(op,0x0F00)
+        if kind==0x0000 then self.SR=bit32.bor(self.SR,bit32.band(immediate,0x001F))
+        elseif kind==0x0200 then self.SR=bit32.band(self.SR,bit32.bor(bit32.bnot(0x001F),immediate))
+        else self.SR=bit32.bxor(self.SR,bit32.band(immediate,0x001F)) end
+        if bit32.band(op,0x0040)~=0 then
+            if kind==0x0000 then self.SR=bit32.bor(self.SR,immediate)
+            elseif kind==0x0200 then self.SR=bit32.band(self.SR,immediate)
+            else self.SR=bit32.bxor(self.SR,immediate) end
+        end
+        cycles=20
+
+    elseif top==4 and bit32.band(op,0xFFC0)==0x40C0 then
+        local ea=self:DecodeEA(bit32.band(bit32.rshift(op,3),7),bit32.band(op,7),16,false)
+        self:WriteEA(ea,self.SR)
+        cycles=8
+
+    elseif top==4 and bit32.band(op,0xFFC0)==0x44C0 then
+        local ea=self:DecodeEA(bit32.band(bit32.rshift(op,3),7),bit32.band(op,7),16,false)
+        self.SR=bit32.bor(bit32.band(self.SR,0xFF00),bit32.band(self:ReadEA(ea),0x00FF))
+        cycles=8
+
+    elseif top==4 and bit32.band(op,0xFFC0)==0x46C0 then
+        local ea=self:DecodeEA(bit32.band(bit32.rshift(op,3),7),bit32.band(op,7),16,false)
+        self.SR=self:ReadEA(ea)
+        cycles=12
+
+    elseif top==4 and bit32.band(op,0xFFF0)==0x4E60 then
+        local r=bit32.band(op,7)+1
+        if bit32.band(op,8)==0 then self.A[r]=self.A[8] else self.A[8]=self.A[r] end
+        cycles=4
+
+    elseif top==4 and bit32.band(op,0xFB80)==0x4880 and bit32.band(bit32.rshift(op,3),7)>=2 then
         local load=bit32.band(op,0x0400)~=0
         local bits=bit32.band(op,0x0040)~=0 and 32 or 16
         local bytes=bits/8
