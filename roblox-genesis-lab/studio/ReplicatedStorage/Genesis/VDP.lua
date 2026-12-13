@@ -22,6 +22,10 @@ function VDP.new()
     return self
 end
 
+function VDP:SetDMAReader(reader)
+    self.DMAReader = reader
+end
+
 function VDP:WriteRegister(value)
     local index = bit32.band(bit32.rshift(value, 8), 0x1F)
     local data = bit32.band(value, 0xFF)
@@ -64,21 +68,50 @@ function VDP:ReadData()
     return value
 end
 
-function VDP:WriteData(value)
-    value = bit32.band(value, 0xFFFF)
-    local hi, lo = bit32.rshift(value, 8), bit32.band(value, 0xFF)
-    local a = self.Address
-    if self.Code == 1 then
-        self.VRAM[a + 1] = hi
-        self.VRAM[bit32.band(a + 1, 0xFFFF) + 1] = lo
-    elseif self.Code == 3 then
-        local i = bit32.band(a, 0x7E) + 1
-        self.CRAM[i], self.CRAM[i + 1] = hi, lo
-    elseif self.Code == 5 then
-        local i = bit32.band(a, 0x4E) + 1
-        self.VSRAM[i], self.VSRAM[i + 1] = hi, lo
+local function writeDestination(self, code, address, value)
+    local hi,lo=bit32.rshift(value,8),bit32.band(value,0xFF)
+    if code==1 then
+        self.VRAM[bit32.band(address,0xFFFF)+1]=hi
+        self.VRAM[bit32.band(address+1,0xFFFF)+1]=lo
+    elseif code==3 then
+        local i=bit32.band(address,0x7E)+1
+        self.CRAM[i],self.CRAM[i+1]=hi,lo
+    elseif code==5 then
+        local i=bit32.band(address,0x4E)+1
+        self.VSRAM[i],self.VSRAM[i+1]=hi,lo
     end
-    self.Address = bit32.band(self.Address + self.AutoIncrement, 0xFFFF)
+end
+
+function VDP:Run68KDMA()
+    if not self.DMAReader or bit32.band(self.Registers[1] or 0,0x10)==0 then return false end
+    local mode=bit32.band(bit32.rshift(self.Registers[23] or 0,6),3)
+    if mode~=0 then return false end
+    local length=(self.Registers[19] or 0)+bit32.lshift(self.Registers[20] or 0,8)
+    if length==0 then length=65536 end
+    local source=(self.Registers[21] or 0)+bit32.lshift(self.Registers[22] or 0,8)+bit32.lshift(bit32.band(self.Registers[23] or 0,0x7F),16)
+    local code=bit32.band(self.Code,0x1F)
+    if code~=1 and code~=3 and code~=5 then return false end
+    local address=self.Address
+    for _=1,length do
+        local value=self.DMAReader(source*2)
+        writeDestination(self,code,address,value)
+        source+=1
+        address=bit32.band(address+self.AutoIncrement,0xFFFF)
+    end
+    self.Address=address
+    self.Registers[19]=0
+    self.Registers[20]=0
+    self.Registers[21]=bit32.band(source,0xFF)
+    self.Registers[22]=bit32.band(bit32.rshift(source,8),0xFF)
+    self.Registers[23]=bit32.bor(bit32.band(self.Registers[23],0xC0),bit32.band(bit32.rshift(source,16),0x7F))
+    return true
+end
+
+function VDP:WriteData(value)
+    value=bit32.band(value,0xFFFF)
+    if bit32.band(self.Code,0x20)~=0 and self:Run68KDMA() then return end
+    writeDestination(self,bit32.band(self.Code,0x1F),self.Address,value)
+    self.Address=bit32.band(self.Address+self.AutoIncrement,0xFFFF)
 end
 
 function VDP:SetVBlank(active)
