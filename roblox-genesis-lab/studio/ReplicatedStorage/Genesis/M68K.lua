@@ -126,7 +126,27 @@ local function updateArithmeticFlags(self,a,b,result,bits,subtract,affectX)
     if overflow then self.SR=bit32.bor(self.SR,2) end
     if carry then self.SR=bit32.bor(self.SR,1); if affectX then self.SR=bit32.bor(self.SR,0x10) end end
 end
+function CPU:CheckInterrupt()
+    local level=self.Bus.GetInterruptLevel and self.Bus:GetInterruptLevel() or 0
+    local mask=bit32.band(bit32.rshift(self.SR,8),7)
+    if level<=mask then return 0 end
+    local oldSR=self.SR
+    self.A[8]=bit32.band(self.A[8]-6,0xFFFFFFFF)
+    self:Write16(self.A[8],oldSR)
+    self:Write32(self.A[8]+2,self.PC)
+    self.SR=bit32.bor(bit32.band(self.SR,0xF8FF),0x2000,bit32.lshift(level,8))
+    self.PC=bit32.band(self:Read32((24+level)*4),0xFFFFFF)
+    self.Stopped=false
+    return 44
+end
+
 function CPU:Step()
+    local interruptCycles=self:CheckInterrupt()
+    if interruptCycles>0 then
+        self.Cycles=self.Cycles+interruptCycles
+        self.Instructions=self.Instructions+1
+        return interruptCycles
+    end
     if self.Stopped then return 0 end
     local at=self.PC
     local op=self:Fetch16()
