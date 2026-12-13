@@ -36,6 +36,7 @@ local ok,err=pcall(function()
     local Machine=require(root:WaitForChild("Machine"))
     local Renderer=require(root:WaitForChild("Renderer"))
     local Video=require(root:WaitForChild("Video"))
+    local video=Video.new(player:WaitForChild("PlayerGui"),160,112,2)
 
     local bus=Bus.new()
     local vdp=VDP.new()
@@ -47,7 +48,6 @@ local ok,err=pcall(function()
     local cpu=CPU.new(bus)
     local machine=Machine.new(cpu)
     machine:PowerOn()
-    local video=Video.new(player:WaitForChild("PlayerGui"),160,112,2)
     statusGui(string.format("GENESIS CORE STARTED | ROM %d bytes | %d chunks",cart.Size,cart.ChunkCount),false)
 
     local elapsed=0
