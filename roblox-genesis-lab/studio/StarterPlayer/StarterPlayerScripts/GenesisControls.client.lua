@@ -8,7 +8,7 @@ gui.Name = "GenesisTouchControls"
 gui.ResetOnSpawn = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
-local state = {Left=false, Right=false, Up=false, Down=false, A=false, B=false, C=false}
+local state = {Left=false, Right=false, Up=false, Down=false, A=false, B=false, C=false, Start=false}
 _G.GenesisInput = state
 
 local function button(name, label, pos, size, key)
@@ -39,13 +39,14 @@ button("Down","▼",UDim2.new(0.12,0,0.88,0),UDim2.fromOffset(64,64),"Down")
 button("A","A",UDim2.new(0.84,0,0.78,0),UDim2.fromOffset(66,66),"A")
 button("B","B",UDim2.new(0.75,0,0.68,0),UDim2.fromOffset(66,66),"B")
 button("C","C",UDim2.new(0.91,0,0.66,0),UDim2.fromOffset(66,66),"C")
+button("Start","START",UDim2.new(0.83,0,0.91,0),UDim2.fromOffset(104,42),"Start")
 
 local keyMap = {
     [Enum.KeyCode.Left]= "Left", [Enum.KeyCode.A]="Left",
     [Enum.KeyCode.Right]="Right", [Enum.KeyCode.D]="Right",
     [Enum.KeyCode.Up]="Up", [Enum.KeyCode.W]="Up",
     [Enum.KeyCode.Down]="Down", [Enum.KeyCode.S]="Down",
-    [Enum.KeyCode.Z]="A", [Enum.KeyCode.X]="B", [Enum.KeyCode.C]="C",
+    [Enum.KeyCode.Z]="A", [Enum.KeyCode.X]="B", [Enum.KeyCode.C]="C", [Enum.KeyCode.Return]="Start", [Enum.KeyCode.Space]="Start",
 }
 UserInputService.InputBegan:Connect(function(input, processed)
     if processed then return end
