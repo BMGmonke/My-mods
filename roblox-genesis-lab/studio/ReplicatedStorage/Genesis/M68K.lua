@@ -133,7 +133,29 @@ function CPU:Step()
     local top=bit32.rshift(op,12)
     local cycles=4
 
-    if top==0 and bit32.band(op,0x0F00)<=0x0C00 and bit32.band(op,0x003F)~=0x003C and bit32.band(op,0x003F)~=0x007C then
+    if top==0 and (bit32.band(op,0xF100)==0x0100 or bit32.band(op,0xFF00)==0x0800) and bit32.band(bit32.rshift(op,3),7)~=1 then
+        local dynamic=bit32.band(op,0x0100)~=0
+        local bitNumber
+        if dynamic then bitNumber=bit32.band(self.D[bit32.band(bit32.rshift(op,9),7)+1],0xFFFFFFFF)
+        else bitNumber=self:Fetch16() end
+        local mode,reg=bit32.band(bit32.rshift(op,3),7),bit32.band(op,7)
+        local bits=mode==0 and 32 or 8
+        local ea=self:DecodeEA(mode,reg,bits,false)
+        local old=self:ReadEA(ea)
+        local index=bitNumber%(bits)
+        local mask=bit32.lshift(1,index)
+        local set=bit32.band(old,mask)~=0
+        self.SR=bit32.band(self.SR,bit32.bnot(4))
+        if not set then self.SR=bit32.bor(self.SR,4) end
+        local operation=bit32.band(bit32.rshift(op,6),3)
+        local value=old
+        if operation==1 then value=bit32.bxor(old,mask)
+        elseif operation==2 then value=bit32.band(old,bit32.bnot(mask))
+        elseif operation==3 then value=bit32.bor(old,mask) end
+        if operation~=0 then self:WriteEA(ea,value) end
+        cycles=8
+
+    elseif top==0 and bit32.band(op,0x0F00)<=0x0C00 and bit32.band(op,0x003F)~=0x003C and bit32.band(op,0x003F)~=0x007C then
         local operation=bit32.band(bit32.rshift(op,8),0x0F)
         local sizeCode=bit32.band(bit32.rshift(op,6),3)
         if sizeCode>2 then error(string.format("Illegal immediate size at %06X",at)) end
@@ -508,9 +530,18 @@ function CPU:Step()
             if cond==1 then self.A[8]=self.A[8]-4; self:Write32(self.A[8],self.PC) end
             self.PC=bit32.band(self.PC+d,0xFFFFFF); cycles=cond==1 and 18 or 10
         else cycles=8 end
-    elseif top==4 and bit32.band(op,0xFFF8)==0x4E90 then
-        local r=bit32.band(op,7)+1; self.A[8]=self.A[8]-4; self:Write32(self.A[8],self.PC); self.PC=self.A[r]; cycles=16
-    elseif top==4 and bit32.band(op,0xFFF8)==0x4ED0 then self.PC=self.A[bit32.band(op,7)+1]; cycles=8
+    elseif top==4 and bit32.band(op,0xFFC0)==0x4E80 then
+        local ea=self:DecodeEA(bit32.band(bit32.rshift(op,3),7),bit32.band(op,7),32,false)
+        assert(ea.kind=="M","JSR requires control effective address")
+        self.A[8]=bit32.band(self.A[8]-4,0xFFFFFFFF)
+        self:Write32(self.A[8],self.PC)
+        self.PC=bit32.band(ea.addr,0xFFFFFF)
+        cycles=16
+    elseif top==4 and bit32.band(op,0xFFC0)==0x4EC0 then
+        local ea=self:DecodeEA(bit32.band(bit32.rshift(op,3),7),bit32.band(op,7),32,false)
+        assert(ea.kind=="M","JMP requires control effective address")
+        self.PC=bit32.band(ea.addr,0xFFFFFF)
+        cycles=8
     elseif top==4 and bit32.band(op,0xFFF8)==0x4E50 then
         local r=bit32.band(op,7)+1; local d=sx16(self:Fetch16()); self.A[8]=self.A[8]-4; self:Write32(self.A[8],self.A[r]); self.A[r]=self.A[8]; self.A[8]=self.A[8]+d; cycles=16
     elseif top==4 and bit32.band(op,0xFFF8)==0x4E58 then
