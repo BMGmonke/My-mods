@@ -118,8 +118,8 @@ local function updateArithmeticFlags(self,a,b,result,bits,subtract,affectX)
         carry=(a+b)>m
         overflow=bit32.band(bit32.bnot(bit32.bxor(aa,bb)),bit32.bxor(aa,rr),sign)~=0
     end
-    local keep=affectX and 0 or 0x10
-    self.SR=bit32.band(self.SR,bit32.bnot(0x0F+keep))
+    local clearMask=0x0F+(affectX and 0x10 or 0)
+    self.SR=bit32.band(self.SR,bit32.bnot(clearMask))
     if rr==0 then self.SR=bit32.bor(self.SR,4) end
     if bit32.band(rr,sign)~=0 then self.SR=bit32.bor(self.SR,8) end
     if overflow then self.SR=bit32.bor(self.SR,2) end
