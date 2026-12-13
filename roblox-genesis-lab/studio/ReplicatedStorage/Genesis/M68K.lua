@@ -237,6 +237,31 @@ function CPU:Step()
         self.SR=self:ReadEA(ea)
         cycles=12
 
+    elseif top==4 and bit32.band(op,0xFFC0)==0x4800 then
+        local ea=self:DecodeEA(bit32.band(bit32.rshift(op,3),7),bit32.band(op,7),8,false)
+        local old=self:ReadEA(ea)
+        local extend=bit32.band(self.SR,0x10)~=0 and 1 or 0
+        local low=(old%16)+extend
+        local result=0-old-extend
+        if low>0 then result=result-6 end
+        local carry=(old+extend)>0
+        if carry then result=result-0x60 end
+        result=bit32.band(result,0xFF)
+        local oldZero=bit32.band(self.SR,4)~=0
+        updateLogicFlags(self,result,8)
+        self.SR=bit32.band(self.SR,bit32.bnot(0x11))
+        if carry then self.SR=bit32.bor(self.SR,0x11) end
+        if oldZero and result==0 then self.SR=bit32.bor(self.SR,4) end
+        self:WriteEA(ea,result)
+        cycles=8
+
+    elseif top==4 and bit32.band(op,0xFFC0)==0x4AC0 then
+        local ea=self:DecodeEA(bit32.band(bit32.rshift(op,3),7),bit32.band(op,7),8,false)
+        local value=self:ReadEA(ea)
+        updateLogicFlags(self,value,8)
+        self:WriteEA(ea,bit32.bor(value,0x80))
+        cycles=10
+
     elseif top==4 and bit32.band(op,0xFFF0)==0x4E60 then
         local r=bit32.band(op,7)+1
         if bit32.band(op,8)==0 then self.USP=self.A[r] else self.A[r]=self.USP end
@@ -336,6 +361,46 @@ function CPU:Step()
         else value=old; updateLogicFlags(self,value,bits) end
         if kind~=0x4A00 then self:WriteEA(ea,value) end
         cycles=bits==32 and 12 or 8
+
+    elseif (top==8 or top==12) and (bit32.band(op,0xF1F0)==0x8100 or bit32.band(op,0xF1F0)==0xC100) then
+        local add=top==12
+        local destReg=bit32.band(bit32.rshift(op,9),7)+1
+        local sourceReg=bit32.band(op,7)+1
+        local memory=bit32.band(op,8)~=0
+        local source,dest
+        if memory then
+            self.A[sourceReg]=bit32.band(self.A[sourceReg]-((sourceReg==8) and 2 or 1),0xFFFFFFFF)
+            local sourceAddress=self.A[sourceReg]
+            self.A[destReg]=bit32.band(self.A[destReg]-((destReg==8) and 2 or 1),0xFFFFFFFF)
+            local destAddress=self.A[destReg]
+            source=self:Read8(sourceAddress); dest=self:Read8(destAddress)
+        else
+            source=bit32.band(self.D[sourceReg],0xFF)
+            dest=bit32.band(self.D[destReg],0xFF)
+        end
+        local extend=bit32.band(self.SR,0x10)~=0 and 1 or 0
+        local raw
+        local carry
+        if add then
+            raw=dest+source+extend
+            if (dest%16)+(source%16)+extend>9 then raw+=6 end
+            carry=raw>0x99
+            if carry then raw+=0x60 end
+        else
+            raw=dest-source-extend
+            if (dest%16)<((source%16)+extend) then raw-=6 end
+            carry=dest<(source+extend)
+            if carry then raw-=0x60 end
+        end
+        local result=bit32.band(raw,0xFF)
+        local oldZero=bit32.band(self.SR,4)~=0
+        self.SR=bit32.band(self.SR,bit32.bnot(0x1F))
+        if bit32.band(result,0x80)~=0 then self.SR=bit32.bor(self.SR,8) end
+        if result==0 and oldZero then self.SR=bit32.bor(self.SR,4) end
+        if carry then self.SR=bit32.bor(self.SR,0x11) end
+        if memory then self:Write8(self.A[destReg],result)
+        else self.D[destReg]=bit32.bor(bit32.band(self.D[destReg],0xFFFFFF00),result) end
+        cycles=memory and 18 or 6
 
     elseif top==12 and (bit32.band(op,0xF1F8)==0xC140 or bit32.band(op,0xF1F8)==0xC148 or bit32.band(op,0xF1F8)==0xC188) then
         local left=bit32.band(bit32.rshift(op,9),7)+1
@@ -596,6 +661,28 @@ function CPU:Step()
             cycles=bits==32 and 8 or 4
         end
 
+    elseif op==0x4E70 then
+        cycles=132
+    elseif op==0x4E74 then
+        local displacement=sx16(self:Fetch16())
+        self.PC=self:Read32(self.A[8])
+        self.A[8]=bit32.band(self.A[8]+4+displacement,0xFFFFFFFF)
+        cycles=20
+    elseif op==0x4E75 then self.PC=self:Read32(self.A[8]); self.A[8]=self.A[8]+4; cycles=16
+    elseif op==0x4E77 then
+        self.SR=bit32.bor(bit32.band(self.SR,0xFF00),bit32.band(self:Read16(self.A[8]),0x00FF))
+        self.PC=self:Read32(self.A[8]+2)
+        self.A[8]=bit32.band(self.A[8]+6,0xFFFFFFFF)
+        cycles=20
+    elseif bit32.band(op,0xFFF0)==0x4E40 then
+        local vector=32+bit32.band(op,15)
+        local oldSR=self.SR
+        self.A[8]=bit32.band(self.A[8]-6,0xFFFFFFFF)
+        self:Write16(self.A[8],oldSR)
+        self:Write32(self.A[8]+2,self.PC)
+        self.SR=bit32.bor(self.SR,0x2000)
+        self.PC=bit32.band(self:Read32(vector*4),0xFFFFFF)
+        cycles=34
     elseif op==0x4E71 then
     elseif op==0x4E72 then self.SR=self:Fetch16(); self.Stopped=true
     elseif op==0x4E75 then self.PC=self:Read32(self.A[8]); self.A[8]=self.A[8]+4; cycles=16
