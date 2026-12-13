@@ -51,21 +51,16 @@ local ok,err=pcall(function()
     statusGui(string.format("GENESIS CORE STARTED | ROM %d bytes | %d chunks",cart.Size,cart.ChunkCount),false)
 
     local elapsed=0
-    local frameAccumulator=0
-    local frameNumber=0
     local stopReported=false
     while true do
         local dt=RunService.Heartbeat:Wait()
         elapsed+=dt
-        frameAccumulator+=dt
-        while frameAccumulator>=1/60 do
-            frameAccumulator-=1/60
-            frameNumber+=1
+        -- Approximate a frame as ten CPU slices; VBlank is active for one slice.
+        for slice=1,10 do
+            vdp:SetVBlank(slice==1)
+            if machine.Running then machine:RunInstructions(400) end
         end
-        vdp:SetVBlank(frameNumber%6==0)
-        if machine.Running then
-            machine:RunInstructions(4000)
-        end
+        vdp:SetVBlank(false)
         if elapsed>=1/20 then
             elapsed=0
             video:SetFrame(Renderer.Render(vdp,160,112))
