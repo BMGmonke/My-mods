@@ -26,10 +26,96 @@ function CPU:SetNZ(v,bits)
     if v==0 then self.SR=bit32.bor(self.SR,4) end
     if bit32.band(v,sign)~=0 then self.SR=bit32.bor(self.SR,8) end
 end
+local function maskFor(bits) return bits==8 and 0xFF or bits==16 and 0xFFFF or 0xFFFFFFFF end
+function CPU:Read8(a) return self.Bus:Read8(bit32.band(a,0xFFFFFF)) end
+function CPU:Write8(a,v) return self.Bus:Write8(bit32.band(a,0xFFFFFF),bit32.band(v,0xFF)) end
+function CPU:Write16(a,v) return self.Bus:Write16(bit32.band(a,0xFFFFFF),bit32.band(v,0xFFFF)) end
+local function signExtend(v,bits)
+    if bits==8 then return v>=128 and v-256 or v end
+    if bits==16 then return v>=32768 and v-65536 or v end
+    return v
+end
+function CPU:DecodeEA(mode,reg,bits,allowImmediate)
+    local step=bits==8 and 1 or bits/8
+    if mode==0 then return {kind="D",reg=reg+1,bits=bits}
+    elseif mode==1 then return {kind="A",reg=reg+1,bits=bits}
+    elseif mode==2 then return {kind="M",addr=self.A[reg+1],bits=bits}
+    elseif mode==3 then
+        local a=self.A[reg+1]; self.A[reg+1]=bit32.band(a+((reg==7 and bits==8) and 2 or step),0xFFFFFFFF)
+        return {kind="M",addr=a,bits=bits}
+    elseif mode==4 then
+        local n=(reg==7 and bits==8) and 2 or step
+        self.A[reg+1]=bit32.band(self.A[reg+1]-n,0xFFFFFFFF)
+        return {kind="M",addr=self.A[reg+1],bits=bits}
+    elseif mode==5 then
+        local d=signExtend(self:Fetch16(),16)
+        return {kind="M",addr=bit32.band(self.A[reg+1]+d,0xFFFFFFFF),bits=bits}
+    elseif mode==6 then
+        local ext=self:Fetch16()
+        local xr=bit32.band(bit32.rshift(ext,12),7)+1
+        local isA=bit32.band(ext,0x8000)~=0
+        local long=bit32.band(ext,0x0800)~=0
+        local idx=isA and self.A[xr] or self.D[xr]
+        if not long then idx=signExtend(bit32.band(idx,0xFFFF),16) end
+        local d=signExtend(bit32.band(ext,0xFF),8)
+        return {kind="M",addr=bit32.band(self.A[reg+1]+idx+d,0xFFFFFFFF),bits=bits}
+    elseif mode==7 then
+        if reg==0 then return {kind="M",addr=bit32.band(signExtend(self:Fetch16(),16),0xFFFFFFFF),bits=bits}
+        elseif reg==1 then return {kind="M",addr=self:Fetch32(),bits=bits}
+        elseif reg==2 then
+            local base=self.PC; local d=signExtend(self:Fetch16(),16)
+            return {kind="M",addr=bit32.band(base+d,0xFFFFFFFF),bits=bits}
+        elseif reg==3 then
+            local base=self.PC; local ext=self:Fetch16()
+            local xr=bit32.band(bit32.rshift(ext,12),7)+1
+            local idx=bit32.band(ext,0x8000)~=0 and self.A[xr] or self.D[xr]
+            if bit32.band(ext,0x0800)==0 then idx=signExtend(bit32.band(idx,0xFFFF),16) end
+            return {kind="M",addr=bit32.band(base+idx+signExtend(bit32.band(ext,255),8),0xFFFFFFFF),bits=bits}
+        elseif reg==4 and allowImmediate then
+            local v=bits==32 and self:Fetch32() or self:Fetch16()
+            if bits==8 then v=bit32.band(v,255) end
+            return {kind="I",value=v,bits=bits}
+        end
+    end
+    error("Unsupported 68000 effective address mode "..mode..":"..reg)
+end
+function CPU:ReadEA(e)
+    local m=maskFor(e.bits)
+    if e.kind=="D" then return bit32.band(self.D[e.reg],m)
+    elseif e.kind=="A" then return bit32.band(self.A[e.reg],m)
+    elseif e.kind=="I" then return e.value
+    elseif e.bits==8 then return self:Read8(e.addr)
+    elseif e.bits==16 then return self:Read16(e.addr)
+    else return self:Read32(e.addr) end
+end
+function CPU:WriteEA(e,v)
+    local m=maskFor(e.bits); v=bit32.band(v,m)
+    if e.kind=="D" then
+        self.D[e.reg]=bit32.bor(bit32.band(self.D[e.reg],bit32.bnot(m)),v)
+    elseif e.kind=="A" then
+        self.A[e.reg]=e.bits==16 and bit32.band(signExtend(v,16),0xFFFFFFFF) or v
+    elseif e.kind=="M" then
+        if e.bits==8 then self:Write8(e.addr,v)
+        elseif e.bits==16 then self:Write16(e.addr,v)
+        else self:Write32(e.addr,v) end
+    else error("Cannot write immediate effective address") end
+end
 function CPU:Step()
     if self.Stopped then return 0 end
     local at=self.PC; local op=self:Fetch16(); local top=bit32.rshift(op,12); local cycles=4
-    if op==0x4E71 then
+    if top==1 or top==2 or top==3 then
+        local bits=top==1 and 8 or top==3 and 16 or 32
+        local srcMode=bit32.band(bit32.rshift(op,3),7)
+        local srcReg=bit32.band(op,7)
+        local dstMode=bit32.band(bit32.rshift(op,6),7)
+        local dstReg=bit32.band(bit32.rshift(op,9),7)
+        local src=self:DecodeEA(srcMode,srcReg,bits,true)
+        local value=self:ReadEA(src)
+        local dst=self:DecodeEA(dstMode,dstReg,bits,false)
+        self:WriteEA(dst,value)
+        if dst.kind~="A" then self:SetNZ(value,bits) end
+        cycles=bits==32 and 12 or 8
+    elseif op==0x4E71 then
     elseif op==0x4E72 then self.SR=self:Fetch16(); self.Stopped=true
     elseif op==0x4E75 then self.PC=self:Read32(self.A[8]); self.A[8]=self.A[8]+4; cycles=16
     elseif op==0x4E73 then self.SR=self:Read16(self.A[8]); self.PC=self:Read32(self.A[8]+2); self.A[8]=self.A[8]+6; cycles=20
