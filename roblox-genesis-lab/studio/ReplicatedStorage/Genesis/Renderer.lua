@@ -1,6 +1,5 @@
--- Genesis VDP tile-plane renderer (background planes A/B).
--- Decodes 4bpp 8x8 patterns, name-table attributes, flips, and CRAM.
--- Sprite composition, window plane, scrolling modes, and DMA are not implemented.
+-- Genesis VDP renderer for 4bpp tile planes and linked sprites.
+-- Includes full-screen plane scrolling and CRAM palettes; window/line/cell modes remain absent.
 local Renderer = {}
 
 local function readWord(bytes, address)
