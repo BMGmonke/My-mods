@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Genesis ROM Inspector + Local Chunk Exporter</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;background:#10131b;color:#e8edf7}
+body{max-width:760px;margin:24px auto;padding:0 16px}
+main{background:#1a2030;border:1px solid #34405a;border-radius:14px;padding:20px}
+input,button{font:inherit;padding:11px;border-radius:9px}
+button{background:#4778dc;color:white;border:0;margin:8px 6px 8px 0}
+button:disabled{opacity:.4}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b0e15;padding:14px;border-radius:9px}
+small{color:#aebbd2}
+#downloads{display:flex;flex-wrap:wrap;gap:6px}
+</style>
+</head>
+<body><main>
+<h1>Genesis ROM Inspector + Chunk Exporter</h1>
+<p>Select a local .bin/.gen ROM. Everything runs in this browser; no upload or network transfer occurs.</p>
+<input id="rom" type="file" accept=".bin,.gen,.md">
+<div><button id="inspect">Inspect ROM</button><button id="convert" disabled>Prepare Studio ModuleScripts</button></div>
+<pre id="out">Waiting for a ROM…</pre>
+<section id="export" hidden>
+<h2>Download ModuleScripts</h2>
+<p>Download every numbered chunk and the manifest, then create a Folder named <b>GenesisROM</b> inside ReplicatedStorage. Add each downloaded Lua file as a ModuleScript using the matching filename (without .lua). Set the manifest values in your client loader.</p>
+<div id="downloads"></div>
+</section>
+<small>Local data conversion only. This does not bypass Roblox asset permissions or include any emulator/game content.</small>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let romBytes=null;
+const CHUNK=8192;
+function hex(v,n=8){return (v>>>0).toString(16).toUpperCase().padStart(n,"0")}
+function download(name,source){
+ const blob=new Blob([source],{type:"text/plain;charset=utf-8"});
+ const url=URL.createObjectURL(blob),a=document.createElement("a");
+ a.href=url;a.download=name;a.textContent="Download "+name;
+ a.addEventListener("click",()=>setTimeout(()=>URL.revokeObjectURL(url),30000),{once:true});
+ $("downloads").appendChild(a);
+}
+$("rom").addEventListener("change",()=>{$("convert").disabled=!$("rom").files.length;$("export").hidden=true;$("downloads").replaceChildren();});
+$("inspect").addEventListener("click",async()=>{
+ const f=$("rom").files[0];if(!f){$("out").textContent="Choose a ROM first.";return}
+ romBytes=new Uint8Array(await f.arrayBuffer());
+ const b=romBytes,view=new DataView(b.buffer,b.byteOffset,b.byteLength);
+ let sum=0;for(let i=0;i+1<b.length;i+=2)sum=(sum+((b[i]<<8)|b[i+1]))>>>0;
+ const text=(o,n)=>Array.from(b.slice(o,o+n),x=>x>=32&&x<=126?String.fromCharCode(x):".").join("");
+ const fields=[["File",f.name],["Bytes",b.length],["Even byte length",b.length%2===0],
+ ["Console header",text(0x100,0x10)],["Domestic title",text(0x120,0x30).trim()],
+ ["International title",text(0x150,0x30).trim()],
+ ["Header checksum",b.length>=0x190?"0x"+hex(view.getUint16(0x18e),4):"Header truncated"],
+ ["Calculated word sum","0x"+hex(sum&65535,4)],
+ ["Initial stack pointer",b.length>=4?"0x"+hex(view.getUint32(0)):"Header truncated"],
+ ["Reset vector",b.length>=8?"0x"+hex(view.getUint32(4)):"Header truncated"]];
+ $("out").textContent=fields.map(([k,v])=>k+": "+v).join("\n");
+});
+$("convert").addEventListener("click",()=>{
+ if(!romBytes)return;
+ $("downloads").replaceChildren();
+ const count=Math.ceil(romBytes.length/CHUNK);
+ for(let n=0;n<count;n++){
+  const part=romBytes.subarray(n*CHUNK,Math.min((n+1)*CHUNK,romBytes.length));
+  const escaped=Array.from(part,x=>"\\"+String(x).padStart(3,"0")).join("");
+  const name="ROM_"+String(n+1).padStart(4,"0");
+  download(name+".lua","-- Local ROM chunk; keep private in your Studio place.\nreturn \""+escaped+"\"\n");
+ }
+ const manifest="-- Genesis ROM chunk manifest\nreturn {ByteLength="+romBytes.length+",ChunkSize="+CHUNK+",ChunkCount="+count+"}\n";
+ download("ROM_Manifest.lua",manifest);
+ $("export").hidden=false;
+ $("out").textContent+="\n\nPrepared "+count+" chunks of at most "+CHUNK+" bytes. Download all files below.";
+});
+</script></body></html>
