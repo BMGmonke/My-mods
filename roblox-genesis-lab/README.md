@@ -4,7 +4,7 @@ A Roblox-native Sega Genesis / Mega Drive emulator experiment. Video output uses
 
 ## Current code
 
-- `tools/rom-inspector.html`: inspects a local ROM and builds one `SONIC1Rom.rbxmx` containing the ROM chunks, manifest, seven emulator ModuleScripts, and two startup LocalScripts. ROM bytes are escaped into binary-safe Luau strings; the ROM is not uploaded.
+- `tools/rom-inspector.html`: inspects a local ROM and builds one `SONIC1Rom.rbxmx` containing the ROM chunks, manifest, seven emulator ModuleScripts, and two client-context Scripts. ROM bytes are escaped into binary-safe Luau strings; the ROM is not uploaded.
 - `Bus.lua`: 24-bit address bus, cartridge reads, mirrored 64 KB work RAM, VDP ports, basic Z80 RAM/bus-request/reset registers, and a three-button controller port 1 implementation.
 - `Cartridge.lua`: loads the generated manifest and chunk ModuleScripts.
 - `M68K.lua`: partial Motorola 68000 interpreter. It is not a complete or validated 68000.
