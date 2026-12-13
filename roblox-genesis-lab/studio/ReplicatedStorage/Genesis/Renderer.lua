@@ -38,11 +38,13 @@ local function drawPlane(vdp, frame, width, height, base, planeWidth, planeHeigh
     local worldWidth,worldHeight=planeWidth*8,planeHeight*8
     local tileCache={}
     for y=0,height-1 do
-        local worldY=(y+vscroll)%worldHeight
-        local mapY=math.floor(worldY/8)
-        local py=worldY%8
+        local hValue=type(hscroll)=="table" and hscroll[y+1] or hscroll
         for x=0,width-1 do
-            local worldX=(x+hscroll)%worldWidth
+            local vValue=type(vscroll)=="table" and vscroll[math.floor(x/16)+1] or vscroll
+            local worldY=(y+vValue)%worldHeight
+            local mapY=math.floor(worldY/8)
+            local py=worldY%8
+            local worldX=(x+hValue)%worldWidth
             local mapX=math.floor(worldX/8)
             local px=worldX%8
             local entryAddress=base+((mapY*planeWidth+mapX)*2)
@@ -120,10 +122,20 @@ function Renderer.Render(vdp, width, height)
     local aBase = bit32.band(vdp.Registers[3] or 0, 0x38) * 0x400
     local bBase = bit32.band(vdp.Registers[5] or 0x07, 0x07) * 0x2000
     local hBase=bit32.band(vdp.Registers[14] or 0,0x3F)*0x400
-    local hA=signed(readWord(vdp.VRAM,hBase),11)
-    local hB=signed(readWord(vdp.VRAM,hBase+2),11)
-    local vA=signed(readWord(vdp.VSRAM,0),10)
-    local vB=signed(readWord(vdp.VSRAM,2),10)
+    local scrollMode=bit32.band(vdp.Registers[12] or 0,3)
+    local hA,hB={},{}
+    for y=0,height-1 do
+        local row=scrollMode==0 and 0 or scrollMode==1 and math.floor(y/8) or y
+        hA[y+1]=signed(readWord(vdp.VRAM,hBase+row*4),11)
+        hB[y+1]=signed(readWord(vdp.VRAM,hBase+row*4+2),11)
+    end
+    local vA,vB={},{}
+    local columnScroll=bit32.band(vdp.Registers[12] or 0,4)~=0
+    for x=0,width-1 do
+        local column=columnScroll and math.floor(x/16) or 0
+        vA[column+1]=signed(readWord(vdp.VSRAM,column*4),10)
+        vB[column+1]=signed(readWord(vdp.VSRAM,column*4+2),10)
+    end
     drawPlane(vdp, frame, width, height, bBase, planeWidth, planeHeight, false, hB, vB)
     drawPlane(vdp, frame, width, height, aBase, planeWidth, planeHeight, false, hA, vA)
     drawSprites(vdp, frame, width, height, false)
