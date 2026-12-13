@@ -36,7 +36,6 @@ end
 
 local function drawPlane(vdp, frame, width, height, base, planeWidth, planeHeight, priority, hscroll, vscroll)
     local worldWidth,worldHeight=planeWidth*8,planeHeight*8
-    local tileCache={}
     for y=0,height-1 do
         local hValue=type(hscroll)=="table" and hscroll[y+1] or hscroll
         for x=0,width-1 do
