@@ -10,10 +10,10 @@ local function readWord(bytes, address)
 end
 
 local function planeDimensions(vdp)
-    local mode = bit32.band(vdp.Registers[16] or 0, 3)
+    local mode = bit32.band(vdp.Registers[17] or 0, 3)
     local sizes = {32, 64, 32, 128}
     local w = sizes[mode + 1]
-    mode = bit32.band(bit32.rshift(vdp.Registers[16] or 0, 4), 3)
+    mode = bit32.band(bit32.rshift(vdp.Registers[17] or 0, 4), 3)
     local h = sizes[mode + 1]
     return w, h
 end
@@ -66,7 +66,7 @@ local function drawPlane(vdp, frame, width, height, base, planeWidth, planeHeigh
 end
 
 local function drawSprites(vdp, frame, width, height, priority)
-    local base=bit32.band(vdp.Registers[5] or 0,0x7F)*0x200
+    local base=bit32.band(vdp.Registers[6] or 0,0x7F)*0x200
     local sprites={}
     local link=0
     for _=1,80 do
@@ -113,14 +113,14 @@ end
 function Renderer.Render(vdp, width, height)
     width, height = width or 320, height or 224
     local frame = table.create(width * height)
-    local bg = bit32.band(vdp.Registers[7] or 0, 0x3F)
+    local bg = bit32.band(vdp.Registers[8] or 0, 0x3F)
     local bgColor = colorFromCRAM(vdp, 0, bg, true)
     for i = 1, width * height do frame[i] = bgColor or Color3.new(0, 0, 0) end
 
     local planeWidth, planeHeight = planeDimensions(vdp)
-    local aBase = bit32.band(vdp.Registers[2] or 0, 0x38) * 0x400
-    local bBase = bit32.band(vdp.Registers[4] or 0x07, 0x07) * 0x2000
-    local hBase=bit32.band(vdp.Registers[13] or 0,0x3F)*0x400
+    local aBase = bit32.band(vdp.Registers[3] or 0, 0x38) * 0x400
+    local bBase = bit32.band(vdp.Registers[5] or 0x07, 0x07) * 0x2000
+    local hBase=bit32.band(vdp.Registers[14] or 0,0x3F)*0x400
     local hA=signed(readWord(vdp.VRAM,hBase),11)
     local hB=signed(readWord(vdp.VRAM,hBase+2),11)
     local vA=signed(readWord(vdp.VSRAM,0),10)
