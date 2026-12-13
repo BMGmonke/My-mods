@@ -109,9 +109,49 @@ function VDP:Run68KDMA()
     return true
 end
 
+function VDP:RunFillDMA(value)
+    local reg23=self.Registers[24] or 0
+    if bit32.band(self.Registers[2] or 0,0x10)==0 or bit32.band(bit32.rshift(reg23,6),3)~=2 then return false end
+    local length=(self.Registers[20] or 0)+bit32.lshift(self.Registers[21] or 0,8)
+    if length==0 then length=65536 end
+    local fill=bit32.band(value,0xFF)
+    local address=self.Address
+    for _=1,length do
+        self.VRAM[bit32.band(address,0xFFFF)+1]=fill
+        address=bit32.band(address+self.AutoIncrement,0xFFFF)
+    end
+    self.Address=address
+    self.Registers[20]=0
+    self.Registers[21]=0
+    return true
+end
+
+function VDP:RunCopyDMA()
+    local reg23=self.Registers[24] or 0
+    if bit32.band(self.Registers[2] or 0,0x10)==0 or bit32.band(bit32.rshift(reg23,6),3)~=3 then return false end
+    local length=(self.Registers[20] or 0)+bit32.lshift(self.Registers[21] or 0,8)
+    if length==0 then length=65536 end
+    local source=(self.Registers[22] or 0)+bit32.lshift(self.Registers[23] or 0,8)
+    local address=self.Address
+    for _=1,length do
+        local value=self.VRAM[bit32.band(source,0xFFFF)+1] or 0
+        self.VRAM[bit32.band(address,0xFFFF)+1]=value
+        source=bit32.band(source+1,0xFFFF)
+        address=bit32.band(address+self.AutoIncrement,0xFFFF)
+    end
+    self.Address=address
+    self.Registers[20]=0
+    self.Registers[21]=0
+    self.Registers[22]=bit32.band(source,0xFF)
+    self.Registers[23]=bit32.band(bit32.rshift(source,8),0xFF)
+    return true
+end
+
 function VDP:WriteData(value)
     value=bit32.band(value,0xFFFF)
-    if bit32.band(self.Code,0x20)~=0 and self:Run68KDMA() then return end
+    if bit32.band(self.Code,0x20)~=0 then
+        if self:Run68KDMA() or self:RunFillDMA(value) or self:RunCopyDMA() then return end
+    end
     writeDestination(self,bit32.band(self.Code,0x1F),self.Address,value)
     self.Address=bit32.band(self.Address+self.AutoIncrement,0xFFFF)
 end
