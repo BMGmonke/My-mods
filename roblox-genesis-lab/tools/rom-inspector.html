@@ -19,7 +19,7 @@ small{color:#aebbd2}
 <body><main>
 <h1>Genesis ROM Inspector + Chunk Exporter</h1>
 <p>Select a local .bin/.gen ROM. Everything runs in this browser; no upload or network transfer occurs.</p>
-<input id="rom" type="file" accept=".bin,.gen,.md,.smd">
+<input id="rom" type="file" accept=".bin,.gen,.md">
 <div><button id="inspect">Inspect ROM</button><button id="convert" disabled>Prepare Studio ModuleScripts</button></div>
 <pre id="out">Waiting for a ROM…</pre>
 <section id="export" hidden>
@@ -31,7 +31,7 @@ small{color:#aebbd2}
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let romBytes=null, exports=[];
+let romBytes=null;
 const CHUNK=8192;
 function hex(v,n=8){return (v>>>0).toString(16).toUpperCase().padStart(n,"0")}
 function download(name,source){
