@@ -28,7 +28,7 @@ function Bus:Read16(address)
         local port=bit32.band(address,0x1C)
         if port==0 then return self.VDP:ReadData()
         elseif port==4 then return self.VDP:ReadStatus()
-        elseif port==8 then return self.VDP:ReadHVCounter and self.VDP:ReadHVCounter() or 0 end
+        elseif port==8 then if self.VDP.ReadHVCounter then return self.VDP:ReadHVCounter() end; return 0 end
         return 0
     end
     return self:Read8(address)*256+self:Read8(address+1)
