@@ -24,10 +24,10 @@ small{color:#aebbd2}
 <pre id="out">Waiting for a ROM…</pre>
 <section id="export" hidden>
 <h2>Studio model ready</h2>
-<p>Import <b>SONIC1Rom.rbxmx</b> into Roblox Studio. It contains a folder named <b>SONIC1Rom</b>, every ROM chunk as a ModuleScript, and <b>ROM_Manifest</b>. Move that folder into ReplicatedStorage.</p>
+<p>Import <b>SONIC1Rom.rbxmx</b> into Studio. It contains the ROM, seven Roblox Luau emulator modules, and two startup LocalScripts. Put <b>SONIC1Rom</b> in ReplicatedStorage, then move <b>Runtime.GenesisClient</b> and <b>Runtime.GenesisControls</b> into StarterPlayerScripts. Roblox does not execute LocalScripts from ReplicatedStorage.</p>
 <div id="downloads"></div>
 </section>
-<small>Conversion happens locally in your browser. The ROM is not uploaded anywhere.</small>
+<small>The ROM is converted locally and is not uploaded. The emulator is experimental; Sonic 1 is not yet confirmed to boot.</small>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -57,27 +57,73 @@ $("inspect").addEventListener("click",async()=>{
  ["Reset vector",b.length>=8?"0x"+hex(view.getUint32(4)):"Header truncated"]];
  $("out").textContent=fields.map(([k,v])=>k+": "+v).join("\n");
 });
-$("convert").addEventListener("click",()=>{
+$("convert").addEventListener("click",async()=>{
  if(!romBytes)return;
+ const button=$("convert");button.disabled=true;button.textContent="Building emulator package…";
  $("downloads").replaceChildren();
- const count=Math.ceil(romBytes.length/CHUNK);
- const esc=(s)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
- let xml='<?xml version="1.0" encoding="utf-8"?>\n<roblox version="4">\n<External>null</External>\n<External>nil</External>\n<Item class="Folder" referent="RBX0"><Properties><string name="Name">SONIC1Rom</string></Properties>\n';
- for(let n=0;n<count;n++){
-  const part=romBytes.subarray(n*CHUNK,Math.min((n+1)*CHUNK,romBytes.length));
-  const escaped=Array.from(part,x=>"\\"+String(x).padStart(3,"0")).join("");
-  const name="ROM_"+String(n+1).padStart(4,"0");
-  const source="-- ROM data chunk "+(n+1)+" of "+count+"\nreturn \""+escaped+"\"\n";
-  xml+='<Item class="ModuleScript" referent="RBX'+(n+1)+'"><Properties><string name="Name">'+name+'</string><ProtectedString name="Source"><![CDATA['+source+']]></ProtectedString></Properties></Item>\n';
+ try{
+  const base="https://raw.githubusercontent.com/BMGmonke/My-mods/main/roblox-genesis-lab/studio/";
+  const files=[
+   ["Bus","ReplicatedStorage/Genesis/Bus.lua"],
+   ["Cartridge","ReplicatedStorage/Genesis/Cartridge.lua"],
+   ["M68K","ReplicatedStorage/Genesis/M68K.lua"],
+   ["Machine","ReplicatedStorage/Genesis/Machine.lua"],
+   ["Renderer","ReplicatedStorage/Genesis/Renderer.lua"],
+   ["VDP","ReplicatedStorage/Genesis/VDP.lua"],
+   ["Video","ReplicatedStorage/Genesis/Video.lua"]
+  ];
+  const runtime=[
+   ["GenesisClient","StarterPlayer/StarterPlayerScripts/GenesisClient.client.lua"],
+   ["GenesisControls","StarterPlayer/StarterPlayerScripts/GenesisControls.client.lua"]
+  ];
+  const load=async path=>{
+   const response=await fetch(base+path,{cache:"no-store"});
+   if(!response.ok)throw new Error("Could not load "+path+" ("+response.status+")");
+   return await response.text();
+  };
+  const [moduleSources,runtimeSources]=await Promise.all([
+   Promise.all(files.map(async ([name,path])=>[name,await load(path)])),
+   Promise.all(runtime.map(async ([name,path])=>[name,await load(path)]))
+  ]);
+  const count=Math.ceil(romBytes.length/CHUNK);
+  let id=1;
+  const item=(className,name,source)=>{
+   const safe=source.replace(/]]>/g,"]]]]><![CDATA[>");
+   const result='<Item class="'+className+'" referent="RBX'+id+++'"><Properties><string name="Name">'+name+'</string><ProtectedString name="Source"><![CDATA['+safe+']]></ProtectedString></Properties></Item>\n';
+   return result;
+  };
+  let xml='<?xml version="1.0" encoding="utf-8"?>\n<roblox version="4">\n<External>null</External>\n<External>nil</External>\n<Item class="Folder" referent="RBX0"><Properties><string name="Name">SONIC1Rom</string></Properties>\n';
+  xml+='<Item class="Folder" referent="RBX'+id+++'"><Properties><string name="Name">Genesis</string></Properties>\n';
+  for(const [name,source] of moduleSources)xml+=item("ModuleScript",name,source);
+  xml+='</Item>\n';
+  xml+='<Item class="Folder" referent="RBX'+id+++'"><Properties><string name="Name">GenesisROM</string></Properties>\n';
+  for(let n=0;n<count;n++){
+   const part=romBytes.subarray(n*CHUNK,Math.min((n+1)*CHUNK,romBytes.length));
+   const escaped=Array.from(part,x=>"\\"+String(x).padStart(3,"0")).join("");
+   const name="ROM_"+String(n+1).padStart(4,"0");
+   xml+=item("ModuleScript",name,"-- ROM data chunk "+(n+1)+" of "+count+"\nreturn \""+escaped+"\"\n");
+  }
+  xml+=item("ModuleScript","ROM_Manifest","-- Genesis ROM manifest\nreturn {ByteLength="+romBytes.length+",ChunkSize="+CHUNK+",ChunkCount="+count+"}\n");
+  xml+='</Item>\n';
+  xml+='<Item class="Folder" referent="RBX'+id+++'"><Properties><string name="Name">Runtime</string></Properties>\n';
+  let client=runtimeSources[0][1];
+  client=client.replace('local root=ReplicatedStorage:WaitForChild("Genesis")','local package=ReplicatedStorage:WaitForChild("SONIC1Rom")\n    local root=package:WaitForChild("Genesis")');
+  client=client.replace('local romFolder=ReplicatedStorage:WaitForChild("GenesisROM")','local romFolder=package:WaitForChild("GenesisROM")');
+  if(client===runtimeSources[0][1])throw new Error("Client runner package paths were not patched; refusing to build a broken model.");
+  xml+=item("LocalScript","GenesisClient",client);
+  xml+=item("LocalScript","GenesisControls",runtimeSources[1][1]);
+  xml+='</Item>\n</Item>\n</roblox>';
+  const blob=new Blob([xml],{type:"application/xml;charset=utf-8"});
+  const url=URL.createObjectURL(blob),a=document.createElement("a");
+  a.href=url;a.download="SONIC1Rom.rbxmx";a.textContent="Download SONIC1Rom.rbxmx";
+  a.addEventListener("click",()=>setTimeout(()=>URL.revokeObjectURL(url),30000),{once:true});
+  $("downloads").appendChild(a);
+  $("export").hidden=false;
+  $("out").textContent+="\n\nBuilt "+count+" ROM chunks, 7 emulator modules, and 2 LocalScripts into one model. Put SONIC1Rom in ReplicatedStorage, then move Runtime.GenesisClient and Runtime.GenesisControls into StarterPlayerScripts. The current emulator core is experimental and Sonic 1 boot is not yet confirmed.";
+ }catch(error){
+  $("out").textContent+="\n\nBUILD FAILED: "+String(error);
+ }finally{
+  button.disabled=false;button.textContent="Build SONIC1Rom.rbxmx";
  }
- const manifest="-- Genesis ROM manifest\nreturn {ByteLength="+romBytes.length+",ChunkSize="+CHUNK+",ChunkCount="+count+"}\n";
- xml+='<Item class="ModuleScript" referent="RBX'+(count+1)+'"><Properties><string name="Name">ROM_Manifest</string><ProtectedString name="Source"><![CDATA['+manifest+']]></ProtectedString></Properties></Item>\n</Item>\n</roblox>';
- const blob=new Blob([xml],{type:"application/xml;charset=utf-8"});
- const url=URL.createObjectURL(blob),a=document.createElement("a");
- a.href=url;a.download="SONIC1Rom.rbxmx";a.textContent="Download SONIC1Rom.rbxmx";
- a.addEventListener("click",()=>setTimeout(()=>URL.revokeObjectURL(url),30000),{once:true});
- $("downloads").appendChild(a);
- $("export").hidden=false;
- $("out").textContent+="\n\nBuilt one Studio model containing "+count+" ROM chunks and the manifest. Import SONIC1Rom.rbxmx, then move the SONIC1Rom folder into ReplicatedStorage.";
-});
+});;
 </script></body></html>
