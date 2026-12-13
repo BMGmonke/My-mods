@@ -63,6 +63,52 @@ local function drawPlane(vdp, frame, width, height, base, planeWidth, planeHeigh
     end
 end
 
+
+local function drawSprites(vdp, frame, width, height, priority)
+    local base=bit32.band(vdp.Registers[5] or 0,0x7F)*0x200
+    local sprites={}
+    local link=0
+    for _=1,80 do
+        local y=readWord(vdp.VRAM,base+link*8)
+        local sizeLink=readWord(vdp.VRAM,base+link*8+2)
+        local attr=readWord(vdp.VRAM,base+link*8+4)
+        local x=readWord(vdp.VRAM,base+link*8+6)
+        local nextLink=bit32.band(sizeLink,0x7F)
+        if x~=0 then
+            local w=bit32.band(bit32.rshift(sizeLink,10),3)+1
+            local h=bit32.band(bit32.rshift(sizeLink,8),3)+1
+            local sx=bit32.band(x,0x1FF)-128
+            local sy=bit32.band(y,0x3FF)-128
+            if bit32.band(attr,0x8000)~=0==priority then
+                table.insert(sprites,{x=sx,y=sy,w=w,h=h,attr=attr})
+            end
+        end
+        if nextLink==0 then break end
+        link=nextLink
+    end
+    -- Later entries are drawn first so lower-numbered linked sprites win overlaps.
+    for si=#sprites,1,-1 do
+        local s=sprites[si]
+        local palette=bit32.band(bit32.rshift(s.attr,13),3)
+        local vflip=bit32.band(s.attr,0x1000)~=0
+        local hflip=bit32.band(s.attr,0x0800)~=0
+        local pattern=bit32.band(s.attr,0x07FF)
+        for py=0,s.h*8-1 do
+            for px=0,s.w*8-1 do
+                local sx=hflip and (s.w*8-1-px) or px
+                local sy=vflip and (s.h*8-1-py) or py
+                local tile=pattern+math.floor(sy/8)*s.w+math.floor(sx/8)
+                local tx,ty=s.x+px,s.y+py
+                if tx>=0 and ty>=0 and tx<width and ty<height then
+                    local packed=vdp.VRAM[tile*32+(sy%8)*4+math.floor((sx%8)/2)+1] or 0
+                    local pixel=(sx%2==0) and bit32.rshift(packed,4) or bit32.band(packed,15)
+                    if pixel~=0 then frame[ty*width+tx+1]=colorFromCRAM(vdp,palette,pixel) end
+                end
+            end
+        end
+    end
+end
+
 function Renderer.Render(vdp, width, height)
     width, height = width or 320, height or 224
     local frame = table.create(width * height)
@@ -75,8 +121,10 @@ function Renderer.Render(vdp, width, height)
     local bBase = bit32.band(vdp.Registers[4] or 0x07, 0x07) * 0x2000
     drawPlane(vdp, frame, width, height, bBase, planeWidth, planeHeight, false)
     drawPlane(vdp, frame, width, height, aBase, planeWidth, planeHeight, false)
+    drawSprites(vdp, frame, width, height, false)
     drawPlane(vdp, frame, width, height, bBase, planeWidth, planeHeight, true)
     drawPlane(vdp, frame, width, height, aBase, planeWidth, planeHeight, true)
+    drawSprites(vdp, frame, width, height, true)
     return frame
 end
 
