@@ -584,11 +584,12 @@ function CPU:Step()
             local bits=sz==0 and 8 or sz==1 and 16 or 32
             local sub=bit32.band(op,0x0100)~=0
             local ea=self:DecodeEA(mode,reg,bits,false)
-            local old=self:ReadEA(ea)
-            local value=sub and old-q or old+q
             if ea.kind=="A" then
-                self:WriteEA(ea,value)
+                assert(bits~=8,"ADDQ/SUBQ byte size is illegal for address registers")
+                self.A[ea.reg]=bit32.band(self.A[ea.reg]+(sub and -q or q),0xFFFFFFFF)
             else
+                local old=self:ReadEA(ea)
+                local value=sub and old-q or old+q
                 updateArithmeticFlags(self,old,q,value,bits,sub,true)
                 self:WriteEA(ea,value)
             end
