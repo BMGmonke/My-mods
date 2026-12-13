@@ -28,41 +28,42 @@ local function colorFromCRAM(vdp, palette, pixel, allowZero)
     return Color3.fromRGB(r, g, b)
 end
 
-local function drawPlane(vdp, frame, width, height, base, planeWidth, planeHeight, priority)
-    local tileColumns = math.ceil(width / 8)
-    local tileRows = math.ceil(height / 8)
-    for ty = 0, tileRows - 1 do
-        for tx = 0, tileColumns - 1 do
-            local mapX = tx % planeWidth
-            local mapY = ty % planeHeight
-            local entry = readWord(vdp.VRAM, base + ((mapY * planeWidth + mapX) * 2))
-            local isHigh = bit32.band(entry, 0x8000) ~= 0
-            if isHigh == priority then
-                local palette = bit32.band(bit32.rshift(entry, 13), 3)
-                local vflip = bit32.band(entry, 0x1000) ~= 0
-                local hflip = bit32.band(entry, 0x0800) ~= 0
-                local tile = bit32.band(entry, 0x07FF)
-                local tileBase = tile * 32
-                for py = 0, 7 do
-                    for px = 0, 7 do
-                        local sx = hflip and (7 - px) or px
-                        local sy = vflip and (7 - py) or py
-                        local packed = vdp.VRAM[tileBase + sy * 4 + math.floor(sx / 2) + 1] or 0
-                        local pixel = (sx % 2 == 0) and bit32.rshift(packed, 4) or bit32.band(packed, 15)
-                        if pixel ~= 0 then
-                            local x, y = tx * 8 + px, ty * 8 + py
-                            if x < width and y < height then
-                                local color = colorFromCRAM(vdp, palette, pixel)
-                                frame[y * width + x + 1] = color
-                            end
-                        end
-                    end
+local function signed(value,bits)
+    local limit=2^(bits-1)
+    local modulus=2^bits
+    value=bit32.band(value,modulus-1)
+    return value>=limit and value-modulus or value
+end
+
+local function drawPlane(vdp, frame, width, height, base, planeWidth, planeHeight, priority, hscroll, vscroll)
+    local worldWidth,worldHeight=planeWidth*8,planeHeight*8
+    local tileCache={}
+    for y=0,height-1 do
+        local worldY=(y+vscroll)%worldHeight
+        local mapY=math.floor(worldY/8)
+        local py=worldY%8
+        for x=0,width-1 do
+            local worldX=(x+hscroll)%worldWidth
+            local mapX=math.floor(worldX/8)
+            local px=worldX%8
+            local entryAddress=base+((mapY*planeWidth+mapX)*2)
+            local entry=readWord(vdp.VRAM,entryAddress)
+            if (bit32.band(entry,0x8000)~=0)==priority then
+                local palette=bit32.band(bit32.rshift(entry,13),3)
+                local vflip=bit32.band(entry,0x1000)~=0
+                local hflip=bit32.band(entry,0x0800)~=0
+                local tile=bit32.band(entry,0x07FF)
+                local sx=hflip and (7-px) or px
+                local sy=vflip and (7-py) or py
+                local packed=vdp.VRAM[tile*32+sy*4+math.floor(sx/2)+1] or 0
+                local pixel=(sx%2==0) and bit32.rshift(packed,4) or bit32.band(packed,15)
+                if pixel~=0 then
+                    frame[y*width+x+1]=colorFromCRAM(vdp,palette,pixel)
                 end
             end
         end
     end
 end
-
 
 local function drawSprites(vdp, frame, width, height, priority)
     local base=bit32.band(vdp.Registers[5] or 0,0x7F)*0x200
@@ -119,11 +120,16 @@ function Renderer.Render(vdp, width, height)
     local planeWidth, planeHeight = planeDimensions(vdp)
     local aBase = bit32.band(vdp.Registers[2] or 0, 0x38) * 0x400
     local bBase = bit32.band(vdp.Registers[4] or 0x07, 0x07) * 0x2000
-    drawPlane(vdp, frame, width, height, bBase, planeWidth, planeHeight, false)
-    drawPlane(vdp, frame, width, height, aBase, planeWidth, planeHeight, false)
+    local hBase=bit32.band(vdp.Registers[13] or 0,0x3F)*0x400
+    local hA=signed(readWord(vdp.VRAM,hBase),11)
+    local hB=signed(readWord(vdp.VRAM,hBase+2),11)
+    local vA=signed(readWord(vdp.VSRAM,0),10)
+    local vB=signed(readWord(vdp.VSRAM,2),10)
+    drawPlane(vdp, frame, width, height, bBase, planeWidth, planeHeight, false, hB, vB)
+    drawPlane(vdp, frame, width, height, aBase, planeWidth, planeHeight, false, hA, vA)
     drawSprites(vdp, frame, width, height, false)
-    drawPlane(vdp, frame, width, height, bBase, planeWidth, planeHeight, true)
-    drawPlane(vdp, frame, width, height, aBase, planeWidth, planeHeight, true)
+    drawPlane(vdp, frame, width, height, bBase, planeWidth, planeHeight, true, hB, vB)
+    drawPlane(vdp, frame, width, height, aBase, planeWidth, planeHeight, true, hA, vA)
     drawSprites(vdp, frame, width, height, true)
     return frame
 end
