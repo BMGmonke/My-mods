@@ -17,7 +17,7 @@ A Roblox-native Sega Genesis / Mega Drive emulator experiment. Output uses Roblo
 
 ## Honest compatibility status
 
-**Sonic 1 is not confirmed to boot.** The CPU is still incomplete and has not passed a full 68000 conformance suite. The emulator also lacks the Z80 subsystem, sound chips, VDP FIFO and precise DMA/interrupt timing, sprite collision/overflow behavior, line/cell scroll modes, and accurate clock synchronization. The current renderer and CPU loop are an integration milestone, not proof of compatibility. Unsupported CPU instructions will stop the client runner and show an error.
+**Sonic 1 is not confirmed to boot.** The CPU is still incomplete and has not passed a full 68000 conformance suite. The emulator also lacks the Z80 subsystem, sound chips, VDP FIFO and precise DMA/interrupt timing, window-plane composition, sprite collision/overflow behavior, and accurate clock synchronization. The current renderer and CPU loop are an integration milestone, not proof of compatibility. Unsupported CPU instructions will stop the client runner and show an error.
 
 ## Studio setup
 
