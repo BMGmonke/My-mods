@@ -575,7 +575,11 @@ function CPU:Step()
 end
 function CPU:Run(limit)
     local n=0; limit=limit or 1000
-    while n<limit and not self.Stopped do self:Step(); n=n+1 end
+    while n<limit do
+        local cycles=self:Step()
+        if self.Stopped and cycles==0 then break end
+        n=n+1
+    end
     return n
 end
 return CPU
