@@ -38,4 +38,12 @@ function Cartridge.Load(bus, chunkFolder, byteLength, chunkSize)
     return { Size = byteLength, ChunkCount = count, Read8 = readByte }
 end
 
+function Cartridge.LoadManifest(bus, chunkFolder)
+    local manifestModule = chunkFolder:FindFirstChild("ROM_Manifest")
+    assert(manifestModule and manifestModule:IsA("ModuleScript"), "Missing ROM_Manifest ModuleScript")
+    local manifest = require(manifestModule)
+    assert(type(manifest) == "table", "ROM_Manifest must return a table")
+    return Cartridge.Load(bus, chunkFolder, manifest.ByteLength, manifest.ChunkSize)
+end
+
 return Cartridge
