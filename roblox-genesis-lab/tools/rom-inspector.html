@@ -41,7 +41,7 @@ function download(name,source){
  a.addEventListener("click",()=>setTimeout(()=>URL.revokeObjectURL(url),30000),{once:true});
  $("downloads").appendChild(a);
 }
-$("rom").addEventListener("change",()=>{$("convert").disabled=!$("rom").files.length;$("export").hidden=true;$("downloads").replaceChildren();});
+$("rom").addEventListener("change",()=>{$("convert").disabled=true;$("place").disabled=true;romBytes=null;$("export").hidden=true;$("downloads").replaceChildren();$("out").textContent=$("rom").files.length?"Inspecting selected ROM…":"Waiting for a ROM…";if($("rom").files.length)$("inspect").click();});
 $("inspect").addEventListener("click",async()=>{
  const f=$("rom").files[0];if(!f){$("out").textContent="Choose a ROM or existing SONIC1Rom.rbxmx first.";return}
  const raw=new Uint8Array(await f.arrayBuffer());
