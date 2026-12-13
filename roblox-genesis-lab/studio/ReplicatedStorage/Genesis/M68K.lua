@@ -228,12 +228,12 @@ function CPU:Step()
         cycles=8
 
     elseif top==4 and bit32.band(op,0xFFC0)==0x44C0 then
-        local ea=self:DecodeEA(bit32.band(bit32.rshift(op,3),7),bit32.band(op,7),16,false)
+        local ea=self:DecodeEA(bit32.band(bit32.rshift(op,3),7),bit32.band(op,7),16,true)
         self.SR=bit32.bor(bit32.band(self.SR,0xFF00),bit32.band(self:ReadEA(ea),0x00FF))
         cycles=8
 
     elseif top==4 and bit32.band(op,0xFFC0)==0x46C0 then
-        local ea=self:DecodeEA(bit32.band(bit32.rshift(op,3),7),bit32.band(op,7),16,false)
+        local ea=self:DecodeEA(bit32.band(bit32.rshift(op,3),7),bit32.band(op,7),16,true)
         self.SR=self:ReadEA(ea)
         cycles=12
 
