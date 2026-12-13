@@ -337,6 +337,67 @@ function CPU:Step()
         if kind~=0x4A00 then self:WriteEA(ea,value) end
         cycles=bits==32 and 12 or 8
 
+    elseif top==12 and (bit32.band(op,0xF1F8)==0xC140 or bit32.band(op,0xF1F8)==0xC148 or bit32.band(op,0xF1F8)==0xC188) then
+        local left=bit32.band(bit32.rshift(op,9),7)+1
+        local right=bit32.band(op,7)+1
+        local pattern=bit32.band(op,0xF1F8)
+        if pattern==0xC140 then self.D[left],self.D[right]=self.D[right],self.D[left]
+        elseif pattern==0xC148 then self.A[left],self.A[right]=self.A[right],self.A[left]
+        else self.D[left],self.A[right]=self.A[right],self.D[left] end
+        cycles=6
+
+    elseif top==11 and bit32.band(bit32.rshift(op,6),7)>=4 and bit32.band(bit32.rshift(op,6),7)<=6 and bit32.band(bit32.rshift(op,3),7)==1 then
+        local opmode=bit32.band(bit32.rshift(op,6),7)
+        local bits=opmode==4 and 8 or opmode==5 and 16 or 32
+        local sourceReg=bit32.band(op,7)+1
+        local destReg=bit32.band(bit32.rshift(op,9),7)+1
+        local sourceAddress=self.A[sourceReg]
+        local destAddress=self.A[destReg]
+        local source=bits==8 and self:Read8(sourceAddress) or self:Read16(sourceAddress)
+        if bits==32 then source=self:Read32(sourceAddress) end
+        local dest
+        if bits==8 then dest=self:Read8(destAddress) elseif bits==16 then dest=self:Read16(destAddress) else dest=self:Read32(destAddress) end
+        local step=bits==8 and 1 or bits/8
+        self.A[sourceReg]=bit32.band(sourceAddress+((sourceReg==8 and bits==8) and 2 or step),0xFFFFFFFF)
+        self.A[destReg]=bit32.band(destAddress+((destReg==8 and bits==8) and 2 or step),0xFFFFFFFF)
+        updateArithmeticFlags(self,dest,source,dest-source,bits,true,false)
+        cycles=bits==32 and 20 or 12
+
+    elseif (top==9 or top==13) and bit32.band(bit32.rshift(op,6),7)>=4 and bit32.band(bit32.rshift(op,6),7)<=6 and (bit32.band(bit32.rshift(op,3),7)==0 or bit32.band(bit32.rshift(op,3),7)==4) then
+        local opmode=bit32.band(bit32.rshift(op,6),7)
+        local bits=opmode==4 and 8 or opmode==5 and 16 or 32
+        local sourceReg=bit32.band(op,7)+1
+        local destReg=bit32.band(bit32.rshift(op,9),7)+1
+        local source,dest
+        if bit32.band(bit32.rshift(op,3),7)==4 then
+            local sourceStep=(sourceReg==8 and bits==8) and 2 or bits/8
+            local destStep=(destReg==8 and bits==8) and 2 or bits/8
+            self.A[sourceReg]=bit32.band(self.A[sourceReg]-sourceStep,0xFFFFFFFF)
+            self.A[destReg]=bit32.band(self.A[destReg]-destStep,0xFFFFFFFF)
+            if bits==8 then source=self:Read8(self.A[sourceReg]); dest=self:Read8(self.A[destReg])
+            elseif bits==16 then source=self:Read16(self.A[sourceReg]); dest=self:Read16(self.A[destReg])
+            else source=self:Read32(self.A[sourceReg]); dest=self:Read32(self.A[destReg]) end
+            if bits==8 then self:Write8(self.A[destReg],0) elseif bits==16 then self:Write16(self.A[destReg],0) end
+        else
+            source=bit32.band(self.D[sourceReg],maskFor(bits))
+            dest=bit32.band(self.D[destReg],maskFor(bits))
+        end
+        local extend=bit32.band(self.SR,0x10)~=0 and 1 or 0
+        local subtract=top==9
+        local result=subtract and (dest-source-extend) or (dest+source+extend)
+        local oldZero=bit32.band(self.SR,4)~=0
+        updateArithmeticFlags(self,dest,source+extend,result,bits,subtract,true)
+        if oldZero and bit32.band(result,maskFor(bits))==0 then self.SR=bit32.bor(self.SR,4)
+        else self.SR=bit32.band(self.SR,bit32.bnot(4)) end
+        if bit32.band(bit32.rshift(op,3),7)==4 then
+            if bits==8 then self:Write8(self.A[destReg],result)
+            elseif bits==16 then self:Write16(self.A[destReg],result)
+            else self:Write32(self.A[destReg],result) end
+        else
+            self.D[destReg]=bit32.bor(bit32.band(self.D[destReg],bit32.bnot(maskFor(bits))),bit32.band(result,maskFor(bits)))
+        end
+        cycles=bits==32 and 18 or 8
+
     elseif top==8 or top==9 or top==11 or top==12 or top==13 then
         local opmode=bit32.band(bit32.rshift(op,6),7)
         local eaMode,eaReg=bit32.band(bit32.rshift(op,3),7),bit32.band(op,7)
