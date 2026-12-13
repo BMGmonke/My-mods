@@ -67,17 +67,17 @@ $("convert").addEventListener("click",()=>{
   const part=romBytes.subarray(n*CHUNK,Math.min((n+1)*CHUNK,romBytes.length));
   const escaped=Array.from(part,x=>"\\"+String(x).padStart(3,"0")).join("");
   const name="ROM_"+String(n+1).padStart(4,"0");
-  const source="-- ROM data chunk "+(n+1)+" of "+count+"\\nreturn \""+escaped+"\"\\n";
-  xml+='<Item class="ModuleScript" referent="RBX'+(n+1)+'"><Properties><string name="Name">'+name+'</string><ProtectedString name="Source"><![CDATA['+source+']]></ProtectedString></Properties></Item>\\n';
+  const source="-- ROM data chunk "+(n+1)+" of "+count+"\nreturn \""+escaped+"\"\n";
+  xml+='<Item class="ModuleScript" referent="RBX'+(n+1)+'"><Properties><string name="Name">'+name+'</string><ProtectedString name="Source"><![CDATA['+source+']]></ProtectedString></Properties></Item>\n';
  }
- const manifest="-- Genesis ROM manifest\\nreturn {ByteLength="+romBytes.length+",ChunkSize="+CHUNK+",ChunkCount="+count+"}\\n";
- xml+='<Item class="ModuleScript" referent="RBX'+(count+1)+'"><Properties><string name="Name">ROM_Manifest</string><ProtectedString name="Source"><![CDATA['+manifest+']]></ProtectedString></Properties></Item>\\n</Item>\\n</roblox>';
+ const manifest="-- Genesis ROM manifest\nreturn {ByteLength="+romBytes.length+",ChunkSize="+CHUNK+",ChunkCount="+count+"}\n";
+ xml+='<Item class="ModuleScript" referent="RBX'+(count+1)+'"><Properties><string name="Name">ROM_Manifest</string><ProtectedString name="Source"><![CDATA['+manifest+']]></ProtectedString></Properties></Item>\n</Item>\n</roblox>';
  const blob=new Blob([xml],{type:"application/xml;charset=utf-8"});
  const url=URL.createObjectURL(blob),a=document.createElement("a");
  a.href=url;a.download="SONIC1Rom.rbxmx";a.textContent="Download SONIC1Rom.rbxmx";
  a.addEventListener("click",()=>setTimeout(()=>URL.revokeObjectURL(url),30000),{once:true});
  $("downloads").appendChild(a);
  $("export").hidden=false;
- $("out").textContent+="\\n\\nBuilt one Studio model containing "+count+" ROM chunks and the manifest. Import SONIC1Rom.rbxmx, then move the SONIC1Rom folder into ReplicatedStorage.";
+ $("out").textContent+="\n\nBuilt one Studio model containing "+count+" ROM chunks and the manifest. Import SONIC1Rom.rbxmx, then move the SONIC1Rom folder into ReplicatedStorage.";
 });
 </script></body></html>
