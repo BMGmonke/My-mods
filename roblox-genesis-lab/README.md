@@ -1,21 +1,30 @@
 # Roblox Genesis Lab
 
-A Roblox-native Sega Genesis / Mega Drive emulator research project for homebrew and otherwise authorized test ROMs. Rendering is GUI-only; no MeshParts or mesh APIs are used.
+A Roblox-native Sega Genesis / Mega Drive emulator experiment. Output uses Roblox GUI instances only; it does not use MeshParts or mesh APIs. ROM conversion runs locally in the browser.
 
-## Current implementation
-- Browser ROM inspector: checks header, size, and checksum locally.
-- Bus.lua: big-endian cartridge/RAM access and initial VDP data/control port mapping.
-- M68K.lua: expanded but still incomplete 68000 interpreter. Includes common MOVE forms, effective-address modes, ADD/SUB/AND/OR/EOR/CMP, immediate arithmetic/logical operations, ADDQ/SUBQ, Scc/DBcc, LEA/PEA, SWAP/EXT/MOVEM, MUL/DIV, branches, and selected stack/control instructions.
-- Machine.lua: instruction-budget scheduler.
-- VDP.lua: VRAM/CRAM/VSRAM storage, register writes, and data-port access.
-- Renderer.lua: initial 4bpp tile decoding and Plane A/B background rendering, including palette attributes and tile flips.
-- Video.lua: basic GUI framebuffer output.
-- GenesisControls.client.lua: keyboard and touch input.
+## Current code
 
-## Compatibility status
-This is an early emulator core, NOT a game-compatible Genesis emulator yet. The 68000 opcode set is still incomplete and has not been validated against a full instruction test suite; the Z80, sprite/window rendering, scrolling modes, PSG, YM2612, DMA, interrupts, controller I/O, and accurate timing remain unimplemented. The current tile renderer is not connected to a running CPU/VDP frame loop. Unsupported opcodes raise an error. Games are not expected to boot.
+- `tools/rom-inspector.html`: inspects a local ROM and exports numbered Luau ModuleScripts plus a manifest. ROM bytes are escaped into binary-safe Luau strings; no ROM is uploaded by the tool.
+- `Bus.lua`: 24-bit address bus, cartridge reads, mirrored 64 KB work RAM, VDP ports, and an initial three-button controller port 1 implementation.
+- `Cartridge.lua`: loads the generated manifest and chunk ModuleScripts.
+- `M68K.lua`: partial Motorola 68000 interpreter. Includes effective-address decoding, MOVE/MOVEA, common arithmetic and logical instructions, branches, quick arithmetic, condition instructions, shifts, MOVEM, multiply/divide, stack operations, and SR/CCR transfers. This is not a complete or validated 68000.
+- `VDP.lua`: VRAM/CRAM/VSRAM, register writes, data/control ports, and a basic VBlank status signal.
+- `Renderer.lua`: 4bpp tile decoding, Plane A/B, tile attributes, sprites, and full-screen plane scrolling.
+- `Video.lua`: GUI framebuffer output.
+- `GenesisControls.client.lua`: touch D-pad, A/B/C, Start, and keyboard input.
+- `GenesisClient.client.lua`: client-side ROM loading, CPU/VDP setup, execution loop, and GUI rendering.
+- `tests/M68K.smoke.lua`: small deterministic instruction smoke test to run in Studio.
 
-Use homebrew or otherwise authorized ROMs. No commercial ROMs, game code, or game assets are included.
+## Honest compatibility status
 
-## Install
-Copy studio/ into the matching Roblox services. Keep the Genesis folder in ReplicatedStorage and put GenesisBootstrap.server.lua in ServerScriptService.
+**Sonic 1 is not confirmed to boot.** The CPU is still incomplete and has not passed a full 68000 conformance suite. The emulator also lacks the Z80 subsystem, sound chips, VDP DMA/FIFO/interrupt accuracy, sprite collision/overflow behavior, full scroll modes, and accurate clock synchronization. The current renderer and CPU loop are an integration milestone, not proof of compatibility. Unsupported CPU instructions will stop the client runner and show an error.
+
+## Studio setup
+
+1. Copy `studio/ReplicatedStorage/Genesis` into `ReplicatedStorage`.
+2. Copy `studio/StarterPlayer/StarterPlayerScripts/GenesisControls.client.lua` and `GenesisClient.client.lua` into `StarterPlayerScripts`.
+3. Open `tools/rom-inspector.html` in a browser, choose your local ROM, inspect it, then export the chunks.
+4. Create `ReplicatedStorage/GenesisROM`. Add every exported `ROM_0001.lua`, `ROM_0002.lua`, etc. as a ModuleScript with the same name (omit `.lua`), and add `ROM_Manifest.lua` as `ROM_Manifest`.
+5. Start a local Studio play test. The client runner loads the ROM and reports the first unsupported instruction or runtime error in the display status label.
+
+Keep ROM data local to your own Studio place. This repository does not include ROMs or game assets.
