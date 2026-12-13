@@ -5,9 +5,9 @@ A Roblox-native Sega Genesis / Mega Drive emulator experiment. Output uses Roblo
 ## Current code
 
 - `tools/rom-inspector.html`: inspects a local ROM and exports numbered Luau ModuleScripts plus a manifest. ROM bytes are escaped into binary-safe Luau strings; no ROM is uploaded by the tool.
-- `Bus.lua`: 24-bit address bus, cartridge reads, mirrored 64 KB work RAM, VDP ports, and an initial three-button controller port 1 implementation.
+- `Bus.lua`: 24-bit address bus, cartridge reads, mirrored 64 KB work RAM, VDP ports, basic Z80 RAM/bus-request/reset registers, and a three-button controller port 1 implementation.
 - `Cartridge.lua`: loads the generated manifest and chunk ModuleScripts.
-- `M68K.lua`: partial Motorola 68000 interpreter. Includes effective-address decoding, MOVE/MOVEA, arithmetic/logical operations, bit instructions, shifts, EXG, CMPM, ADDX/SUBX, branches, quick arithmetic, condition instructions, MOVEM, multiply/divide, stack operations, SR/CCR transfers, and basic autovector interrupt entry. This is not a complete or validated 68000.
+- `M68K.lua`: partial Motorola 68000 interpreter. Includes effective-address decoding, MOVE/MOVEA/MOVEP, arithmetic/logical and BCD operations, bit instructions, shifts, EXG, CMPM, ADDX/SUBX, branches, quick arithmetic, condition instructions, MOVEM, multiply/divide, stack operations, SR/CCR transfers, and basic autovector interrupt entry. This is not a complete or validated 68000.
 - `VDP.lua`: VRAM/CRAM/VSRAM, register/data ports, initial 68000-to-VDP, fill, and VRAM-copy DMA paths, plus a basic VBlank interrupt signal.
 - `Renderer.lua`: 4bpp tile decoding, Plane A/B, sprite composition, tile attributes, and full-screen horizontal/vertical scrolling.
 - `Video.lua`: GUI framebuffer output.
