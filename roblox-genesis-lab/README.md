@@ -7,11 +7,13 @@ A Roblox-native Sega Genesis / Mega Drive emulator research project for homebrew
 - Bus.lua: big-endian cartridge reads and 24-bit address handling.
 - M68K.lua: initial Motorola 68000 interpreter subset (reset vectors, branches, MOVEQ, quick arithmetic, stack/control-flow instructions, and selected system instructions).
 - Machine.lua: instruction-budget scheduler.
+- VDP.lua: VRAM/CRAM/VSRAM storage, register writes, and data-port access.
+- Renderer.lua: initial 4bpp tile decoding and Plane A/B background rendering, including palette attributes and tile flips.
 - Video.lua: basic GUI framebuffer output.
 - GenesisControls.client.lua: keyboard and touch input.
 
 ## Compatibility status
-This is an early emulator core, NOT a game-compatible Genesis emulator yet. The 68000 opcode set is incomplete; the Z80, VDP tile/sprite pipeline, PSG, YM2612, DMA, interrupts, controller I/O, and accurate timing remain unimplemented. Unsupported opcodes raise an error. Commercial games are not expected to boot.
+This is an early emulator core, NOT a game-compatible Genesis emulator yet. The 68000 opcode set is incomplete; the Z80, sprite/window rendering, scrolling modes, PSG, YM2612, DMA, interrupts, controller I/O, and accurate timing remain unimplemented. The current tile renderer is not yet connected to a running CPU/VDP frame loop. Unsupported opcodes raise an error. Games are not expected to boot.
 
 Use homebrew or otherwise authorized ROMs. No commercial ROMs, game code, or game assets are included.
 
