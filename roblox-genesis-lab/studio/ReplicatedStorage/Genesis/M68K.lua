@@ -352,13 +352,13 @@ function CPU:Step()
         local sourceReg=bit32.band(op,7)+1
         local destReg=bit32.band(bit32.rshift(op,9),7)+1
         local sourceAddress=self.A[sourceReg]
-        local destAddress=self.A[destReg]
-        local source=bits==8 and self:Read8(sourceAddress) or self:Read16(sourceAddress)
-        if bits==32 then source=self:Read32(sourceAddress) end
-        local dest
-        if bits==8 then dest=self:Read8(destAddress) elseif bits==16 then dest=self:Read16(destAddress) else dest=self:Read32(destAddress) end
+        local source
+        if bits==8 then source=self:Read8(sourceAddress) elseif bits==16 then source=self:Read16(sourceAddress) else source=self:Read32(sourceAddress) end
         local step=bits==8 and 1 or bits/8
         self.A[sourceReg]=bit32.band(sourceAddress+((sourceReg==8 and bits==8) and 2 or step),0xFFFFFFFF)
+        local destAddress=self.A[destReg]
+        local dest
+        if bits==8 then dest=self:Read8(destAddress) elseif bits==16 then dest=self:Read16(destAddress) else dest=self:Read32(destAddress) end
         self.A[destReg]=bit32.band(destAddress+((destReg==8 and bits==8) and 2 or step),0xFFFFFFFF)
         updateArithmeticFlags(self,dest,source,dest-source,bits,true,false)
         cycles=bits==32 and 20 or 12
@@ -374,10 +374,11 @@ function CPU:Step()
             local destStep=(destReg==8 and bits==8) and 2 or bits/8
             self.A[sourceReg]=bit32.band(self.A[sourceReg]-sourceStep,0xFFFFFFFF)
             self.A[destReg]=bit32.band(self.A[destReg]-destStep,0xFFFFFFFF)
-            if bits==8 then source=self:Read8(self.A[sourceReg]); dest=self:Read8(self.A[destReg])
-            elseif bits==16 then source=self:Read16(self.A[sourceReg]); dest=self:Read16(self.A[destReg])
-            else source=self:Read32(self.A[sourceReg]); dest=self:Read32(self.A[destReg]) end
-            if bits==8 then self:Write8(self.A[destReg],0) elseif bits==16 then self:Write16(self.A[destReg],0) end
+            local sourceAddress=self.A[sourceReg]
+            local destAddress=self.A[destReg]
+            if bits==8 then source=self:Read8(sourceAddress); dest=self:Read8(destAddress)
+            elseif bits==16 then source=self:Read16(sourceAddress); dest=self:Read16(destAddress)
+            else source=self:Read32(sourceAddress); dest=self:Read32(destAddress) end
         else
             source=bit32.band(self.D[sourceReg],maskFor(bits))
             dest=bit32.band(self.D[destReg],maskFor(bits))
