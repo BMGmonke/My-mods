@@ -72,7 +72,8 @@ function CPU:DecodeEA(mode,reg,bits,allowImmediate)
             if bit32.band(ext,0x0800)==0 then idx=signExtend(bit32.band(idx,0xFFFF),16) end
             return {kind="M",addr=bit32.band(base+idx+signExtend(bit32.band(ext,255),8),0xFFFFFFFF),bits=bits}
         elseif reg==4 and allowImmediate then
-            local v=bits==32 and self:Fetch32() or self:Fetch16()
+            local v
+            if bits==32 then v=self:Fetch32() else v=self:Fetch16() end
             if bits==8 then v=bit32.band(v,255) end
             return {kind="I",value=v,bits=bits}
         end
@@ -137,7 +138,8 @@ function CPU:Step()
         local sizeCode=bit32.band(bit32.rshift(op,6),3)
         if sizeCode>2 then error(string.format("Illegal immediate size at %06X",at)) end
         local bits=sizeCode==0 and 8 or sizeCode==1 and 16 or 32
-        local immediate=bits==32 and self:Fetch32() or self:Fetch16()
+        local immediate
+        if bits==32 then immediate=self:Fetch32() else immediate=self:Fetch16() end
         if bits==8 then immediate=bit32.band(immediate,0xFF) end
         local mode,reg=bit32.band(bit32.rshift(op,3),7),bit32.band(op,7)
         local ea=self:DecodeEA(mode,reg,bits,false)
@@ -197,8 +199,8 @@ function CPU:Step()
             for ri=0,15 do
                 if bit32.band(mask,bit32.lshift(1,ri))~=0 then
                     if load then
-                        local value=bits==16 and self:Read16(address) or self:Read32(address)
-                        if bits==16 then value=signExtend(value,16) end
+                        local value
+                        if bits==16 then value=signExtend(self:Read16(address),16) else value=self:Read32(address) end
                         if ri<8 then self.D[ri+1]=bit32.band(value,0xFFFFFFFF)
                         else self.A[ri-7]=bit32.band(value,0xFFFFFFFF) end
                     else
