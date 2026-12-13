@@ -63,9 +63,9 @@ $("convert").addEventListener("click",()=>{
  const count=Math.ceil(romBytes.length/CHUNK);
  for(let n=0;n<count;n++){
   const part=romBytes.subarray(n*CHUNK,Math.min((n+1)*CHUNK,romBytes.length));
-  const values=Array.from(part).join(",");
+  const escaped=Array.from(part,x=>"\\"+String(x).padStart(3,"0")).join("");
   const name="ROM_"+String(n+1).padStart(4,"0");
-  download(name+".lua","-- Local ROM chunk; keep private in your Studio place.\nreturn string.char("+values+")\n");
+  download(name+".lua","-- Local ROM chunk; keep private in your Studio place.\nreturn \""+escaped+"\"\n");
  }
  const manifest="-- Genesis ROM chunk manifest\nreturn {ByteLength="+romBytes.length+",ChunkSize="+CHUNK+",ChunkCount="+count+"}\n";
  download("ROM_Manifest.lua",manifest);
