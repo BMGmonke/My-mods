@@ -100,28 +100,136 @@ function CPU:WriteEA(e,v)
         else self:Write32(e.addr,v) end
     else error("Cannot write immediate effective address") end
 end
+local function updateLogicFlags(self,value,bits)
+    local m=maskFor(bits); local sign=bits==8 and 0x80 or bits==16 and 0x8000 or 0x80000000
+    local v=bit32.band(value,m)
+    self.SR=bit32.band(self.SR,bit32.bnot(0x0F))
+    if v==0 then self.SR=bit32.bor(self.SR,4) end
+    if bit32.band(v,sign)~=0 then self.SR=bit32.bor(self.SR,8) end
+end
+local function updateArithmeticFlags(self,a,b,result,bits,subtract,affectX)
+    local m=maskFor(bits); local sign=bits==8 and 0x80 or bits==16 and 0x8000 or 0x80000000
+    local aa,bb,rr=bit32.band(a,m),bit32.band(b,m),bit32.band(result,m)
+    local carry,overflow
+    if subtract then
+        carry=bb>aa
+        overflow=bit32.band(bit32.bxor(aa,bb),bit32.bxor(aa,rr),sign)~=0
+    else
+        carry=(a+b)>m
+        overflow=bit32.band(bit32.bnot(bit32.bxor(aa,bb)),bit32.bxor(aa,rr),sign)~=0
+    end
+    local keep=affectX and 0 or 0x10
+    self.SR=bit32.band(self.SR,bit32.bnot(0x0F+keep))
+    if rr==0 then self.SR=bit32.bor(self.SR,4) end
+    if bit32.band(rr,sign)~=0 then self.SR=bit32.bor(self.SR,8) end
+    if overflow then self.SR=bit32.bor(self.SR,2) end
+    if carry then self.SR=bit32.bor(self.SR,1); if affectX then self.SR=bit32.bor(self.SR,0x10) end end
+end
 function CPU:Step()
     if self.Stopped then return 0 end
-    local at=self.PC; local op=self:Fetch16(); local top=bit32.rshift(op,12); local cycles=4
-    if top==1 or top==2 or top==3 then
+    local at=self.PC
+    local op=self:Fetch16()
+    local top=bit32.rshift(op,12)
+    local cycles=4
+
+    if top==0 and bit32.band(op,0x0F00)~=0 then
+        local operation=bit32.band(bit32.rshift(op,8),0x0F)
+        local sizeCode=bit32.band(bit32.rshift(op,6),3)
+        if sizeCode>2 then error(string.format("Illegal immediate size at %06X",at)) end
+        local bits=sizeCode==0 and 8 or sizeCode==1 and 16 or 32
+        local immediate=bits==32 and self:Fetch32() or self:Fetch16()
+        if bits==8 then immediate=bit32.band(immediate,0xFF) end
+        local mode,reg=bit32.band(bit32.rshift(op,3),7),bit32.band(op,7)
+        local ea=self:DecodeEA(mode,reg,bits,false)
+        local old=self:ReadEA(ea)
+        local result
+        if operation==0 then result=bit32.bor(old,immediate); updateLogicFlags(self,result,bits)
+        elseif operation==2 then result=bit32.band(old,immediate); updateLogicFlags(self,result,bits)
+        elseif operation==4 then result=old-immediate; updateArithmeticFlags(self,old,immediate,result,bits,true,true)
+        elseif operation==6 then result=old+immediate; updateArithmeticFlags(self,old,immediate,result,bits,false,true)
+        elseif operation==10 then result=bit32.bxor(old,immediate); updateLogicFlags(self,result,bits)
+        elseif operation==12 then result=old-immediate; updateArithmeticFlags(self,old,immediate,result,bits,true,false)
+        else error(string.format("Unsupported immediate opcode %04X at %06X",op,at)) end
+        if operation~=12 then self:WriteEA(ea,result) end
+        cycles=bits==32 and 16 or 8
+
+    elseif top==1 or top==2 or top==3 then
         local bits=top==1 and 8 or top==3 and 16 or 32
-        local srcMode=bit32.band(bit32.rshift(op,3),7)
-        local srcReg=bit32.band(op,7)
+        local src=self:DecodeEA(bit32.band(bit32.rshift(op,3),7),bit32.band(op,7),bits,true)
+        local value=self:ReadEA(src)
         local dstMode=bit32.band(bit32.rshift(op,6),7)
         local dstReg=bit32.band(bit32.rshift(op,9),7)
-        local src=self:DecodeEA(srcMode,srcReg,bits,true)
-        local value=self:ReadEA(src)
-        local dst=self:DecodeEA(dstMode,dstReg,bits,false)
-        self:WriteEA(dst,value)
-        if dst.kind~="A" then self:SetNZ(value,bits) end
+        if dstMode==1 and bits~=8 then
+            self.A[dstReg+1]=bits==16 and bit32.band(signExtend(value,16),0xFFFFFFFF) or value
+        else
+            local dst=self:DecodeEA(dstMode,dstReg,bits,false)
+            self:WriteEA(dst,value)
+            updateLogicFlags(self,value,bits)
+        end
         cycles=bits==32 and 12 or 8
+
+    elseif top==4 and bit32.band(op,0xF1C0)==0x41C0 then
+        local reg=bit32.band(bit32.rshift(op,9),7)+1
+        local mode=bit32.band(bit32.rshift(op,3),7)
+        local eaReg=bit32.band(op,7)
+        local ea=self:DecodeEA(mode,eaReg,32,false)
+        assert(ea.kind=="M","LEA requires memory effective address")
+        self.A[reg]=ea.addr
+        cycles=8
+
+    elseif top==4 and (bit32.band(op,0xFF00)==0x4200 or bit32.band(op,0xFF00)==0x4400 or bit32.band(op,0xFF00)==0x4600 or bit32.band(op,0xFF00)==0x4A00) then
+        local sizeCode=bit32.band(bit32.rshift(op,6),3)
+        if sizeCode>2 then error(string.format("Illegal unary size at %06X",at)) end
+        local bits=sizeCode==0 and 8 or sizeCode==1 and 16 or 32
+        local ea=self:DecodeEA(bit32.band(bit32.rshift(op,3),7),bit32.band(op,7),bits,false)
+        local old=self:ReadEA(ea)
+        local kind=bit32.band(op,0xFF00)
+        local value
+        if kind==0x4200 then value=0; updateLogicFlags(self,value,bits)
+        elseif kind==0x4400 then value=-old; updateArithmeticFlags(self,0,old,value,bits,true,true)
+        elseif kind==0x4600 then value=bit32.bnot(old); updateLogicFlags(self,value,bits)
+        else value=old; updateLogicFlags(self,value,bits) end
+        if kind~=0x4A00 then self:WriteEA(ea,value) end
+        cycles=bits==32 and 12 or 8
+
+    elseif top==9 or top==13 or top==11 then
+        local opmode=bit32.band(bit32.rshift(op,6),7)
+        if opmode<=2 then
+            local bits=opmode==0 and 8 or opmode==1 and 16 or 32
+            local ea=self:DecodeEA(bit32.band(bit32.rshift(op,3),7),bit32.band(op,7),bits,false)
+            local src=self:ReadEA(ea)
+            local reg=bit32.band(bit32.rshift(op,9),7)+1
+            local dst=bit32.band(self.D[reg],maskFor(bits))
+            local subtract=top==9 or top==11
+            local result=subtract and (dst-src) or (dst+src)
+            if top==11 then updateArithmeticFlags(self,dst,src,result,bits,true,false)
+            else
+                updateArithmeticFlags(self,dst,src,result,bits,subtract,true)
+                self.D[reg]=bit32.bor(bit32.band(self.D[reg],bit32.bnot(maskFor(bits))),bit32.band(result,maskFor(bits)))
+            end
+            cycles=bits==32 and 12 or 8
+        else
+            error(string.format("Unsupported ALU direction/opmode %04X at %06X",op,at))
+        end
+
+    elseif top==5 and bit32.band(op,0x00C0)~=0x00C0 then
+        local q=bit32.band(bit32.rshift(op,9),7); if q==0 then q=8 end
+        local r=bit32.band(op,7)+1
+        local sub=bit32.band(op,0x0100)~=0
+        local sz=bit32.band(bit32.rshift(op,6),3)
+        local bits=sz==0 and 8 or sz==1 and 16 or 32
+        local old=bit32.band(self.D[r],maskFor(bits))
+        local val=sub and old-q or old+q
+        updateArithmeticFlags(self,old,q,val,bits,sub,true)
+        self.D[r]=bit32.bor(bit32.band(self.D[r],bit32.bnot(maskFor(bits))),bit32.band(val,maskFor(bits)))
+
     elseif op==0x4E71 then
     elseif op==0x4E72 then self.SR=self:Fetch16(); self.Stopped=true
     elseif op==0x4E75 then self.PC=self:Read32(self.A[8]); self.A[8]=self.A[8]+4; cycles=16
     elseif op==0x4E73 then self.SR=self:Read16(self.A[8]); self.PC=self:Read32(self.A[8]+2); self.A[8]=self.A[8]+6; cycles=20
     elseif top==7 then
         local r=bit32.band(bit32.rshift(op,9),7)+1
-        self.D[r]=sx8(bit32.band(op,255)); self:SetNZ(self.D[r],32)
+        self.D[r]=sx8(bit32.band(op,255)); updateLogicFlags(self,self.D[r],32)
     elseif top==6 then
         local cond=bit32.band(bit32.rshift(op,8),15); local d=bit32.band(op,255)
         d=d==0 and sx16(self:Fetch16()) or sx8(d)
@@ -132,13 +240,6 @@ function CPU:Step()
             if cond==1 then self.A[8]=self.A[8]-4; self:Write32(self.A[8],self.PC) end
             self.PC=bit32.band(self.PC+d,0xFFFFFF); cycles=cond==1 and 18 or 10
         else cycles=8 end
-    elseif top==5 and bit32.band(op,0x00C0)~=0x00C0 then
-        local q=bit32.band(bit32.rshift(op,9),7); if q==0 then q=8 end
-        local r=bit32.band(op,7)+1; local sub=bit32.band(op,0x0100)~=0
-        local sz=bit32.band(bit32.rshift(op,6),3); local bits=sz==0 and 8 or sz==1 and 16 or 32
-        local m=bits==8 and 255 or bits==16 and 65535 or 0xFFFFFFFF
-        local old=self.D[r]; local val=sub and old-q or old+q
-        self.D[r]=bit32.bor(bit32.band(old,bit32.bnot(m)),bit32.band(val,m)); self:SetNZ(val,bits)
     elseif top==4 and bit32.band(op,0xFFF8)==0x4E90 then
         local r=bit32.band(op,7)+1; self.A[8]=self.A[8]-4; self:Write32(self.A[8],self.PC); self.PC=self.A[r]; cycles=16
     elseif top==4 and bit32.band(op,0xFFF8)==0x4ED0 then self.PC=self.A[bit32.band(op,7)+1]; cycles=8
@@ -146,15 +247,11 @@ function CPU:Step()
         local r=bit32.band(op,7)+1; local d=sx16(self:Fetch16()); self.A[8]=self.A[8]-4; self:Write32(self.A[8],self.A[r]); self.A[r]=self.A[8]; self.A[8]=self.A[8]+d; cycles=16
     elseif top==4 and bit32.band(op,0xFFF8)==0x4E58 then
         local r=bit32.band(op,7)+1; self.A[8]=self.A[r]; self.A[r]=self:Read32(self.A[8]); self.A[8]=self.A[8]+4; cycles=12
-    elseif (top==1 or top==2 or top==3) and bit32.band(bit32.rshift(op,3),7)==7 and bit32.band(op,7)==4 then
-        local r=bit32.band(bit32.rshift(op,9),7)+1; local bits=top==1 and 8 or top==3 and 16 or 32
-        local val=bits==32 and self:Fetch32() or self:Fetch16()
-        local m=bits==8 and 255 or bits==16 and 65535 or 0xFFFFFFFF
-        self.D[r]=bit32.band(val,m); self:SetNZ(val,bits); cycles=bits==32 and 12 or 8
     else
         error(string.format("Unsupported 68000 opcode %04X at %06X",op,at))
     end
-    self.Cycles=self.Cycles+cycles; self.Instructions=self.Instructions+1
+    self.Cycles=self.Cycles+cycles
+    self.Instructions=self.Instructions+1
     return cycles
 end
 function CPU:Run(limit)
