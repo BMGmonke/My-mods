@@ -245,16 +245,43 @@ function CPU:Step()
             error(string.format("Unsupported ALU opmode %04X at %06X",op,at))
         end
 
-    elseif top==5 and bit32.band(op,0x00C0)~=0x00C0 then
-        local q=bit32.band(bit32.rshift(op,9),7); if q==0 then q=8 end
-        local r=bit32.band(op,7)+1
-        local sub=bit32.band(op,0x0100)~=0
+    elseif top==5 then
         local sz=bit32.band(bit32.rshift(op,6),3)
-        local bits=sz==0 and 8 or sz==1 and 16 or 32
-        local old=bit32.band(self.D[r],maskFor(bits))
-        local val=sub and old-q or old+q
-        updateArithmeticFlags(self,old,q,val,bits,sub,true)
-        self.D[r]=bit32.bor(bit32.band(self.D[r],bit32.bnot(maskFor(bits))),bit32.band(val,maskFor(bits)))
+        local mode,reg=bit32.band(bit32.rshift(op,3),7),bit32.band(op,7)
+        local condition=bit32.band(bit32.rshift(op,8),15)
+        local c=bit32.band(self.SR,1)~=0; local z=bit32.band(self.SR,4)~=0
+        local n=bit32.band(self.SR,8)~=0; local v=bit32.band(self.SR,2)~=0
+        local pass=condition==0 or (condition==1) or (condition==2 and not c and not z) or (condition==3 and (c or z)) or (condition==4 and not c) or (condition==5 and c) or (condition==6 and not z) or (condition==7 and z) or (condition==8 and not v) or (condition==9 and v) or (condition==10 and not n) or (condition==11 and n) or (condition==12 and n==v) or (condition==13 and n~=v) or (condition==14 and not z and n==v) or (condition==15 and (z or n~=v))
+        if sz==3 then
+            if mode==1 then
+                local displacement=sx16(self:Fetch16())
+                local r=reg+1
+                if not pass then
+                    local count=bit32.band(self.D[r]-1,0xFFFF)
+                    self.D[r]=bit32.bor(bit32.band(self.D[r],0xFFFF0000),count)
+                    if count~=0xFFFF then self.PC=bit32.band(self.PC+displacement,0xFFFFFF) end
+                end
+                cycles=12
+            else
+                local ea=self:DecodeEA(mode,reg,8,false)
+                self:WriteEA(ea,pass and 0xFF or 0)
+                cycles=8
+            end
+        else
+            local q=bit32.band(bit32.rshift(op,9),7); if q==0 then q=8 end
+            local bits=sz==0 and 8 or sz==1 and 16 or 32
+            local sub=bit32.band(op,0x0100)~=0
+            local ea=self:DecodeEA(mode,reg,bits,false)
+            local old=self:ReadEA(ea)
+            local value=sub and old-q or old+q
+            if ea.kind=="A" then
+                self:WriteEA(ea,value)
+            else
+                updateArithmeticFlags(self,old,q,value,bits,sub,true)
+                self:WriteEA(ea,value)
+            end
+            cycles=bits==32 and 8 or 4
+        end
 
     elseif op==0x4E71 then
     elseif op==0x4E72 then self.SR=self:Fetch16(); self.Stopped=true
