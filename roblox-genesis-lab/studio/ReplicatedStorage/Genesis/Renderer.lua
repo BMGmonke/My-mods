@@ -132,9 +132,10 @@ function Renderer.Render(vdp, width, height)
     local vA,vB={},{}
     local columnScroll=bit32.band(vdp.Registers[12] or 0,4)~=0
     for x=0,width-1 do
-        local column=columnScroll and math.floor(x/16) or 0
-        vA[column+1]=signed(readWord(vdp.VSRAM,column*4),10)
-        vB[column+1]=signed(readWord(vdp.VSRAM,column*4+2),10)
+        local screenColumn=math.floor(x/16)
+        local sourceColumn=columnScroll and screenColumn or 0
+        vA[screenColumn+1]=signed(readWord(vdp.VSRAM,sourceColumn*4),10)
+        vB[screenColumn+1]=signed(readWord(vdp.VSRAM,sourceColumn*4+2),10)
     end
     drawPlane(vdp, frame, width, height, bBase, planeWidth, planeHeight, false, hB, vB)
     drawPlane(vdp, frame, width, height, aBase, planeWidth, planeHeight, false, hA, vA)
