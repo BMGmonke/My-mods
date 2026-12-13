@@ -79,7 +79,7 @@ local function drawSprites(vdp, frame, width, height, priority)
             local h=bit32.band(bit32.rshift(sizeLink,8),3)+1
             local sx=bit32.band(x,0x1FF)-128
             local sy=bit32.band(y,0x3FF)-128
-            if bit32.band(attr,0x8000)~=0==priority then
+            if (bit32.band(attr,0x8000)~=0)==priority then
                 table.insert(sprites,{x=sx,y=sy,w=w,h=h,attr=attr})
             end
         end
