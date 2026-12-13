@@ -168,6 +168,50 @@ function CPU:Step()
         end
         cycles=bits==32 and 12 or 8
 
+    elseif top==4 and bit32.band(op,0xFB80)==0x4880 then
+        local load=bit32.band(op,0x0400)~=0
+        local bits=bit32.band(op,0x0040)~=0 and 32 or 16
+        local bytes=bits/8
+        local mask=self:Fetch16()
+        local mode,reg=bit32.band(bit32.rshift(op,3),7),bit32.band(op,7)
+        local address
+        if not load and mode==4 then
+            address=self.A[reg+1]
+            for bit=0,15 do
+                if bit32.band(mask,bit32.lshift(1,bit))~=0 then
+                    local ri=15-bit
+                    address=bit32.band(address-bytes,0xFFFFFFFF)
+                    local value=ri<8 and self.D[ri+1] or self.A[ri-7]
+                    if bits==16 then self:Write16(address,value) else self:Write32(address,value) end
+                end
+            end
+            self.A[reg+1]=address
+        else
+            if mode==3 and load then
+                address=self.A[reg+1]
+            else
+                local ea=self:DecodeEA(mode,reg,32,false)
+                assert(ea.kind=="M","MOVEM requires memory effective address")
+                address=ea.addr
+            end
+            for ri=0,15 do
+                if bit32.band(mask,bit32.lshift(1,ri))~=0 then
+                    if load then
+                        local value=bits==16 and self:Read16(address) or self:Read32(address)
+                        if bits==16 then value=signExtend(value,16) end
+                        if ri<8 then self.D[ri+1]=bit32.band(value,0xFFFFFFFF)
+                        else self.A[ri-7]=bit32.band(value,0xFFFFFFFF) end
+                    else
+                        local value=ri<8 and self.D[ri+1] or self.A[ri-7]
+                        if bits==16 then self:Write16(address,value) else self:Write32(address,value) end
+                    end
+                    address=address+bytes
+                end
+            end
+            if mode==3 and load then self.A[reg+1]=address end
+        end
+        cycles=12
+
     elseif top==4 and bit32.band(op,0xFFF8)==0x4840 then
         local r=bit32.band(op,7)+1
         local value=self.D[r]
