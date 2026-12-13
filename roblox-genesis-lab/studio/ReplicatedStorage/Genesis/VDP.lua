@@ -48,7 +48,7 @@ end
 function VDP:ReadData()
     local a = self.Address
     local value
-    if self.Code == 0 or self.Code == 1 then
+    if self.Code == 0 then
         value = word(self.VRAM[a + 1] or 0, self.VRAM[bit32.band(a + 1, 0xFFFF) + 1] or 0)
     elseif self.Code == 8 or self.Code == 9 then
         local i = bit32.band(a, 0x7E) + 1
@@ -67,13 +67,13 @@ function VDP:WriteData(value)
     value = bit32.band(value, 0xFFFF)
     local hi, lo = bit32.rshift(value, 8), bit32.band(value, 0xFF)
     local a = self.Address
-    if self.Code == 1 or self.Code == 3 then
+    if self.Code == 1 then
         self.VRAM[a + 1] = hi
         self.VRAM[bit32.band(a + 1, 0xFFFF) + 1] = lo
-    elseif self.Code == 3 or self.Code == 5 then
+    elseif self.Code == 3 then
         local i = bit32.band(a, 0x7E) + 1
         self.CRAM[i], self.CRAM[i + 1] = hi, lo
-    elseif self.Code == 5 or self.Code == 7 then
+    elseif self.Code == 5 then
         local i = bit32.band(a, 0x4E) + 1
         self.VSRAM[i], self.VSRAM[i + 1] = hi, lo
     end
