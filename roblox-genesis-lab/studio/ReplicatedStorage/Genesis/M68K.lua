@@ -251,7 +251,7 @@ function CPU:Step()
         local condition=bit32.band(bit32.rshift(op,8),15)
         local c=bit32.band(self.SR,1)~=0; local z=bit32.band(self.SR,4)~=0
         local n=bit32.band(self.SR,8)~=0; local v=bit32.band(self.SR,2)~=0
-        local pass=condition==0 or (condition==1) or (condition==2 and not c and not z) or (condition==3 and (c or z)) or (condition==4 and not c) or (condition==5 and c) or (condition==6 and not z) or (condition==7 and z) or (condition==8 and not v) or (condition==9 and v) or (condition==10 and not n) or (condition==11 and n) or (condition==12 and n==v) or (condition==13 and n~=v) or (condition==14 and not z and n==v) or (condition==15 and (z or n~=v))
+        local pass=condition==0 or (condition==2 and not c and not z) or (condition==3 and (c or z)) or (condition==4 and not c) or (condition==5 and c) or (condition==6 and not z) or (condition==7 and z) or (condition==8 and not v) or (condition==9 and v) or (condition==10 and not n) or (condition==11 and n) or (condition==12 and n==v) or (condition==13 and n~=v) or (condition==14 and not z and n==v) or (condition==15 and (z or n~=v))
         if sz==3 then
             if mode==1 then
                 local displacement=sx16(self:Fetch16())
