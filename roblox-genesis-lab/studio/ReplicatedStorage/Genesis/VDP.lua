@@ -83,12 +83,12 @@ local function writeDestination(self, code, address, value)
 end
 
 function VDP:Run68KDMA()
-    if not self.DMAReader or bit32.band(self.Registers[1] or 0,0x10)==0 then return false end
-    local mode=bit32.band(bit32.rshift(self.Registers[23] or 0,6),3)
+    if not self.DMAReader or bit32.band(self.Registers[2] or 0,0x10)==0 then return false end
+    local mode=bit32.band(bit32.rshift(self.Registers[24] or 0,6),3)
     if mode~=0 then return false end
-    local length=(self.Registers[19] or 0)+bit32.lshift(self.Registers[20] or 0,8)
+    local length=(self.Registers[20] or 0)+bit32.lshift(self.Registers[23] or 0,8)
     if length==0 then length=65536 end
-    local source=(self.Registers[21] or 0)+bit32.lshift(self.Registers[22] or 0,8)+bit32.lshift(bit32.band(self.Registers[23] or 0,0x7F),16)
+    local source=(self.Registers[21] or 0)+bit32.lshift(self.Registers[22] or 0,8)+bit32.lshift(bit32.band(self.Registers[24] or 0,0x7F),16)
     local code=bit32.band(self.Code,0x1F)
     if code~=1 and code~=3 and code~=5 then return false end
     local address=self.Address
@@ -99,11 +99,11 @@ function VDP:Run68KDMA()
         address=bit32.band(address+self.AutoIncrement,0xFFFF)
     end
     self.Address=address
-    self.Registers[19]=0
+    self.Registers[21]=0
     self.Registers[20]=0
-    self.Registers[21]=bit32.band(source,0xFF)
+    self.Registers[23]=bit32.band(source,0xFF)
     self.Registers[22]=bit32.band(bit32.rshift(source,8),0xFF)
-    self.Registers[23]=bit32.bor(bit32.band(self.Registers[23],0xC0),bit32.band(bit32.rshift(source,16),0x7F))
+    self.Registers[24]=bit32.bor(bit32.band(self.Registers[23],0xC0),bit32.band(bit32.rshift(source,16),0x7F))
     return true
 end
 
