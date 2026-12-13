@@ -5,7 +5,7 @@ CPU.__index = CPU
 local function sx8(v) return v >= 128 and v - 256 or v end
 local function sx16(v) return v >= 32768 and v - 65536 or v end
 function CPU.new(bus)
-    local self=setmetatable({Bus=bus,D=table.create(8,0),A=table.create(8,0),PC=0,SR=0x2700,Stopped=false,Cycles=0,Instructions=0},CPU)
+    local self=setmetatable({Bus=bus,D=table.create(8,0),A=table.create(8,0),USP=0,PC=0,SR=0x2700,Stopped=false,Cycles=0,Instructions=0},CPU)
     self:Reset()
     return self
 end
@@ -173,14 +173,11 @@ function CPU:Step()
     elseif op==0x003C or op==0x007C or op==0x023C or op==0x027C or op==0x0A3C or op==0x0A7C then
         local immediate=self:Fetch16()
         local kind=bit32.band(op,0x0F00)
-        if kind==0x0000 then self.SR=bit32.bor(self.SR,bit32.band(immediate,0x001F))
-        elseif kind==0x0200 then self.SR=bit32.band(self.SR,bit32.bor(bit32.bnot(0x001F),immediate))
-        else self.SR=bit32.bxor(self.SR,bit32.band(immediate,0x001F)) end
-        if bit32.band(op,0x0040)~=0 then
-            if kind==0x0000 then self.SR=bit32.bor(self.SR,immediate)
-            elseif kind==0x0200 then self.SR=bit32.band(self.SR,immediate)
-            else self.SR=bit32.bxor(self.SR,immediate) end
-        end
+        local mask=bit32.band(op,0x0040)~=0 and 0xFFFF or 0x001F
+        immediate=bit32.band(immediate,mask)
+        if kind==0x0000 then self.SR=bit32.bor(self.SR,immediate)
+        elseif kind==0x0200 then self.SR=bit32.band(self.SR,immediate)
+        else self.SR=bit32.bxor(self.SR,immediate) end
         cycles=20
 
     elseif top==4 and bit32.band(op,0xFFC0)==0x40C0 then
@@ -200,7 +197,7 @@ function CPU:Step()
 
     elseif top==4 and bit32.band(op,0xFFF0)==0x4E60 then
         local r=bit32.band(op,7)+1
-        if bit32.band(op,8)==0 then self.A[r]=self.A[8] else self.A[8]=self.A[r] end
+        if bit32.band(op,8)==0 then self.USP=self.A[r] else self.A[r]=self.USP end
         cycles=4
 
     elseif top==4 and bit32.band(op,0xFB80)==0x4880 and bit32.band(bit32.rshift(op,3),7)>=2 then
