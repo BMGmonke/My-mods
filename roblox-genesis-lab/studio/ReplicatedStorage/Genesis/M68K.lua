@@ -267,7 +267,36 @@ function CPU:Step()
         local opmode=bit32.band(bit32.rshift(op,6),7)
         local eaMode,eaReg=bit32.band(bit32.rshift(op,3),7),bit32.band(op,7)
         local reg=bit32.band(bit32.rshift(op,9),7)+1
-        if (top==9 or top==13) and (opmode==3 or opmode==7) then
+        if (top==12 and opmode==3) then
+            local ea=self:DecodeEA(eaMode,eaReg,16,false)
+            local source=signExtend(self:ReadEA(ea),16)
+            local signed=bit32.band(op,0x0100)~=0
+            local dest=bit32.band(self.D[reg],0xFFFF)
+            local product=signed and (signExtend(dest,16)*source) or (dest*bit32.band(source,0xFFFF))
+            self.D[reg]=bit32.band(product,0xFFFFFFFF)
+            updateLogicFlags(self,self.D[reg],32)
+            cycles=70
+        elseif top==8 and opmode==3 then
+            local ea=self:DecodeEA(eaMode,eaReg,16,false)
+            local divisorRaw=self:ReadEA(ea)
+            local signed=bit32.band(op,0x0100)~=0
+            local dividend=signed and signExtend(self.D[reg],32) or bit32.band(self.D[reg],0xFFFFFFFF)
+            local divisor=signed and signExtend(divisorRaw,16) or bit32.band(divisorRaw,0xFFFF)
+            if divisor==0 then error(string.format("68000 divide by zero at %06X",at)) end
+            local quotient=math.floor(math.abs(dividend/divisor))
+            if (dividend<0)~=(divisor<0) then quotient=-quotient end
+            local remainder=dividend-quotient*divisor
+            if quotient < -32768 or quotient > 65535 then
+                self.SR=bit32.bor(self.SR,2)
+            else
+                self.SR=bit32.band(self.SR,bit32.bnot(0x0F))
+                local q=bit32.band(quotient,0xFFFF)
+                local rem=bit32.band(remainder,0xFFFF)
+                self.D[reg]=bit32.bor(bit32.lshift(rem,16),q)
+                updateLogicFlags(self,q,16)
+            end
+            cycles=140
+        elseif (top==9 or top==13) and (opmode==3 or opmode==7) then
             local bits=opmode==3 and 16 or 32
             local ea=self:DecodeEA(eaMode,eaReg,bits,false)
             local value=self:ReadEA(ea)
