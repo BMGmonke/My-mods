@@ -7,9 +7,9 @@ A Roblox-native Sega Genesis / Mega Drive emulator experiment. Output uses Roblo
 - `tools/rom-inspector.html`: inspects a local ROM and exports numbered Luau ModuleScripts plus a manifest. ROM bytes are escaped into binary-safe Luau strings; no ROM is uploaded by the tool.
 - `Bus.lua`: 24-bit address bus, cartridge reads, mirrored 64 KB work RAM, VDP ports, and an initial three-button controller port 1 implementation.
 - `Cartridge.lua`: loads the generated manifest and chunk ModuleScripts.
-- `M68K.lua`: partial Motorola 68000 interpreter. Includes effective-address decoding, MOVE/MOVEA, common arithmetic and logical instructions, branches, quick arithmetic, condition instructions, shifts, MOVEM, multiply/divide, stack operations, and SR/CCR transfers. This is not a complete or validated 68000.
-- `VDP.lua`: VRAM/CRAM/VSRAM, register writes, data/control ports, and a basic VBlank status signal.
-- `Renderer.lua`: 4bpp tile decoding, Plane A/B, tile attributes, sprites, and full-screen plane scrolling.
+- `M68K.lua`: partial Motorola 68000 interpreter. Includes effective-address decoding, MOVE/MOVEA, arithmetic/logical operations, bit instructions, shifts, EXG, CMPM, ADDX/SUBX, branches, quick arithmetic, condition instructions, MOVEM, multiply/divide, stack operations, SR/CCR transfers, and basic autovector interrupt entry. This is not a complete or validated 68000.
+- `VDP.lua`: VRAM/CRAM/VSRAM, register/data ports, initial 68000-to-VDP DMA, and a basic VBlank interrupt signal.
+- `Renderer.lua`: 4bpp tile decoding, Plane A/B, sprite composition, tile attributes, and full-screen horizontal/vertical scrolling.
 - `Video.lua`: GUI framebuffer output.
 - `GenesisControls.client.lua`: touch D-pad, A/B/C, Start, and keyboard input.
 - `GenesisClient.client.lua`: client-side ROM loading, CPU/VDP setup, execution loop, and GUI rendering.
@@ -17,7 +17,7 @@ A Roblox-native Sega Genesis / Mega Drive emulator experiment. Output uses Roblo
 
 ## Honest compatibility status
 
-**Sonic 1 is not confirmed to boot.** The CPU is still incomplete and has not passed a full 68000 conformance suite. The emulator also lacks the Z80 subsystem, sound chips, VDP DMA/FIFO/interrupt accuracy, sprite collision/overflow behavior, full scroll modes, and accurate clock synchronization. The current renderer and CPU loop are an integration milestone, not proof of compatibility. Unsupported CPU instructions will stop the client runner and show an error.
+**Sonic 1 is not confirmed to boot.** The CPU is still incomplete and has not passed a full 68000 conformance suite. The emulator also lacks the Z80 subsystem, sound chips, DMA fill/copy modes, VDP FIFO and precise interrupt timing, sprite collision/overflow behavior, line/cell scroll modes, and accurate clock synchronization. The current renderer and CPU loop are an integration milestone, not proof of compatibility. Unsupported CPU instructions will stop the client runner and show an error.
 
 ## Studio setup
 
