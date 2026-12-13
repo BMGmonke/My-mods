@@ -377,6 +377,82 @@ function CPU:Step()
             error(string.format("Unsupported ALU opmode %04X at %06X",op,at))
         end
 
+    elseif top==14 then
+        local sizeCode=bit32.band(bit32.rshift(op,6),3)
+        if sizeCode==3 then
+            local ea=self:DecodeEA(bit32.band(bit32.rshift(op,3),7),bit32.band(op,7),16,false)
+            local value=self:ReadEA(ea)
+            local left=bit32.band(op,0x0100)~=0
+            local kind=bit32.band(bit32.rshift(op,9),3)
+            local carry
+            if left then
+                carry=bit32.band(value,0x8000)~=0
+                value=bit32.band(bit32.lshift(value,1),0xFFFF)
+                if kind==0 then value=bit32.bor(value,bit32.band(self.SR,0x10)~=0 and 1 or 0) end
+            else
+                carry=bit32.band(value,1)~=0
+                if kind==0 then value=bit32.bor(bit32.rshift(value,1),bit32.band(value,0x8000))
+                else value=bit32.rshift(value,1) end
+                if kind==2 and bit32.band(self.SR,0x10)~=0 then value=bit32.bor(value,0x8000) end
+            end
+            self:WriteEA(ea,value)
+            updateLogicFlags(self,value,16)
+            self.SR=bit32.band(self.SR,bit32.bnot(3))
+            if carry then self.SR=bit32.bor(self.SR,1) end
+            cycles=12
+        else
+            local bits=sizeCode==0 and 8 or sizeCode==1 and 16 or 32
+            local mask=maskFor(bits)
+            local sign=bits==8 and 0x80 or bits==16 and 0x8000 or 0x80000000
+            local reg=bit32.band(op,7)+1
+            local count
+            if bit32.band(op,0x0020)~=0 then count=bit32.band(self.D[bit32.band(bit32.rshift(op,9),7)+1],63)
+            else count=bit32.band(bit32.rshift(op,9),7); if count==0 then count=8 end end
+            local left=bit32.band(op,0x0100)~=0
+            local kind=bit32.band(bit32.rshift(op,3),3)
+            local value=bit32.band(self.D[reg],mask)
+            local x=bit32.band(self.SR,0x10)~=0
+            local carry=false
+            local overflow=false
+            for _=1,count do
+                local oldSign=bit32.band(value,sign)~=0
+                if left then
+                    carry=oldSign
+                    value=bit32.band(bit32.lshift(value,1),mask)
+                    if kind==0 or kind==1 then
+                        if kind==0 and oldSign~=(bit32.band(value,sign)~=0) then overflow=true end
+                    elseif kind==2 then
+                        if x then value=bit32.bor(value,1) end
+                    elseif carry then value=bit32.bor(value,1) end
+                else
+                    carry=bit32.band(value,1)~=0
+                    if kind==0 then
+                        value=bit32.rshift(value,1)
+                        if oldSign then value=bit32.bor(value,sign) end
+                    elseif kind==1 then value=bit32.rshift(value,1)
+                    elseif kind==2 then
+                        value=bit32.rshift(value,1)
+                        if x then value=bit32.bor(value,sign) end
+                    else
+                        value=bit32.rshift(value,1)
+                        if carry then value=bit32.bor(value,sign) end
+                    end
+                end
+                if kind==0 or kind==1 then x=carry
+                elseif kind==2 then x=carry end
+            end
+            self.D[reg]=bit32.bor(bit32.band(self.D[reg],bit32.bnot(mask)),value)
+            updateLogicFlags(self,value,bits)
+            self.SR=bit32.band(self.SR,bit32.bnot(3))
+            if carry then self.SR=bit32.bor(self.SR,1) end
+            if overflow then self.SR=bit32.bor(self.SR,2) end
+            if kind~=3 then
+                self.SR=bit32.band(self.SR,bit32.bnot(0x10))
+                if x then self.SR=bit32.bor(self.SR,0x10) end
+            end
+            cycles=6+count*2
+        end
+
     elseif top==5 then
         local sz=bit32.band(bit32.rshift(op,6),3)
         local mode,reg=bit32.band(bit32.rshift(op,3),7),bit32.band(op,7)
