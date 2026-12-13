@@ -17,6 +17,7 @@ function VDP.new()
         PendingControl = nil,
         AutoIncrement = 2,
         Status = 0x3400,
+        VBlank = false,
     }, VDP)
     return self
 end
@@ -80,8 +81,15 @@ function VDP:WriteData(value)
     self.Address = bit32.band(self.Address + self.AutoIncrement, 0xFFFF)
 end
 
+function VDP:SetVBlank(active)
+    self.VBlank = active == true
+end
+
 function VDP:ReadStatus()
-    return self.Status
+    local value = self.Status
+    if self.VBlank then value = bit32.bor(value, 0x0008)
+    else value = bit32.band(value, bit32.bnot(0x0008)) end
+    return value
 end
 
 return VDP
