@@ -3,11 +3,14 @@ local Video = {}
 Video.__index = Video
 
 function Video.new(parent, width, height, scale)
-    local gui = Instance.new("ScreenGui")
-    gui.Name = "GenesisDisplay"
-    gui.IgnoreGuiInset = true
-    gui.ResetOnSpawn = false
-    gui.Parent = parent
+    local gui = parent:FindFirstChild("GenesisDisplay")
+    if not gui then
+        gui = Instance.new("ScreenGui")
+        gui.Name = "GenesisDisplay"
+        gui.IgnoreGuiInset = true
+        gui.ResetOnSpawn = false
+        gui.Parent = parent
+    end
 
     local root = Instance.new("Frame")
     root.Name = "Viewport"
