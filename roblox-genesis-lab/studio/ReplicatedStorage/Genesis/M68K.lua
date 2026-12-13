@@ -286,7 +286,7 @@ function CPU:Step()
             local quotient=math.floor(math.abs(dividend/divisor))
             if (dividend<0)~=(divisor<0) then quotient=-quotient end
             local remainder=dividend-quotient*divisor
-            if quotient < -32768 or quotient > 65535 then
+            if (signed and (quotient < -32768 or quotient > 32767)) or (not signed and (quotient < 0 or quotient > 65535)) then
                 self.SR=bit32.bor(self.SR,2)
             else
                 self.SR=bit32.band(self.SR,bit32.bnot(0x0F))
