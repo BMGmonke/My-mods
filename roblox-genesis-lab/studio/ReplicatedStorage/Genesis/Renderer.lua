@@ -18,8 +18,8 @@ local function planeDimensions(vdp)
     return w, h
 end
 
-local function colorFromCRAM(vdp, palette, pixel)
-    if pixel == 0 then return nil end
+local function colorFromCRAM(vdp, palette, pixel, allowZero)
+    if pixel == 0 and not allowZero then return nil end
     local index = palette * 16 + pixel
     local value = readWord(vdp.CRAM, index * 2)
     local r = bit32.band(bit32.rshift(value, 1), 7) * 36
@@ -67,7 +67,7 @@ function Renderer.Render(vdp, width, height)
     width, height = width or 320, height or 224
     local frame = table.create(width * height)
     local bg = bit32.band(vdp.Registers[7] or 0, 0x3F)
-    local bgColor = colorFromCRAM(vdp, 0, bg)
+    local bgColor = colorFromCRAM(vdp, 0, bg, true)
     for i = 1, width * height do frame[i] = bgColor or Color3.new(0, 0, 0) end
 
     local planeWidth, planeHeight = planeDimensions(vdp)
