@@ -168,6 +168,33 @@ function CPU:Step()
         end
         cycles=bits==32 and 12 or 8
 
+    elseif top==4 and bit32.band(op,0xFFF8)==0x4840 then
+        local r=bit32.band(op,7)+1
+        local value=self.D[r]
+        self.D[r]=bit32.bor(bit32.lshift(bit32.band(value,0xFFFF),16),bit32.rshift(value,16))
+        updateLogicFlags(self,self.D[r],32)
+        cycles=4
+
+    elseif top==4 and bit32.band(op,0xFFF8)==0x4880 then
+        local r=bit32.band(op,7)+1
+        local value=signExtend(bit32.band(self.D[r],0xFF),8)
+        self.D[r]=bit32.bor(bit32.band(self.D[r],0xFFFF0000),bit32.band(value,0xFFFF))
+        updateLogicFlags(self,value,16)
+        cycles=4
+
+    elseif top==4 and bit32.band(op,0xFFF8)==0x48C0 then
+        local r=bit32.band(op,7)+1
+        self.D[r]=bit32.band(signExtend(bit32.band(self.D[r],0xFFFF),16),0xFFFFFFFF)
+        updateLogicFlags(self,self.D[r],32)
+        cycles=4
+
+    elseif top==4 and bit32.band(op,0xFFC0)==0x4840 then
+        local ea=self:DecodeEA(bit32.band(bit32.rshift(op,3),7),bit32.band(op,7),32,false)
+        assert(ea.kind=="M","PEA requires memory effective address")
+        self.A[8]=bit32.band(self.A[8]-4,0xFFFFFFFF)
+        self:Write32(self.A[8],ea.addr)
+        cycles=12
+
     elseif top==4 and bit32.band(op,0xF1C0)==0x41C0 then
         local reg=bit32.band(bit32.rshift(op,9),7)+1
         local mode=bit32.band(bit32.rshift(op,3),7)
