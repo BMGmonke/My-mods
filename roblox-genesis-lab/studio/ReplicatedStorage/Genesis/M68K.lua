@@ -192,24 +192,57 @@ function CPU:Step()
         if kind~=0x4A00 then self:WriteEA(ea,value) end
         cycles=bits==32 and 12 or 8
 
-    elseif top==9 or top==13 or top==11 then
+    elseif top==8 or top==9 or top==11 or top==12 or top==13 then
         local opmode=bit32.band(bit32.rshift(op,6),7)
-        if opmode<=2 then
+        local eaMode,eaReg=bit32.band(bit32.rshift(op,3),7),bit32.band(op,7)
+        local reg=bit32.band(bit32.rshift(op,9),7)+1
+        if (top==9 or top==13) and (opmode==3 or opmode==7) then
+            local bits=opmode==3 and 16 or 32
+            local ea=self:DecodeEA(eaMode,eaReg,bits,false)
+            local value=self:ReadEA(ea)
+            if bits==16 then value=signExtend(value,16) end
+            local old=self.A[reg]
+            local result=top==9 and old-value or old+value
+            self.A[reg]=bit32.band(result,0xFFFFFFFF)
+            cycles=bits==32 and 8 or 8
+        elseif top==11 and (opmode==3 or opmode==7) then
+            local bits=opmode==3 and 16 or 32
+            local ea=self:DecodeEA(eaMode,eaReg,bits,false)
+            local value=self:ReadEA(ea)
+            if bits==16 then value=signExtend(value,16) end
+            local result=self.A[reg]-value
+            updateArithmeticFlags(self,self.A[reg],value,result,32,true,false)
+            cycles=8
+        elseif opmode<=2 then
             local bits=opmode==0 and 8 or opmode==1 and 16 or 32
-            local ea=self:DecodeEA(bit32.band(bit32.rshift(op,3),7),bit32.band(op,7),bits,false)
+            local ea=self:DecodeEA(eaMode,eaReg,bits,false)
             local src=self:ReadEA(ea)
-            local reg=bit32.band(bit32.rshift(op,9),7)+1
             local dst=bit32.band(self.D[reg],maskFor(bits))
-            local subtract=top==9 or top==11
-            local result=subtract and (dst-src) or (dst+src)
-            if top==11 then updateArithmeticFlags(self,dst,src,result,bits,true,false)
-            else
-                updateArithmeticFlags(self,dst,src,result,bits,subtract,true)
+            local result
+            if top==8 then result=bit32.bor(dst,src); updateLogicFlags(self,result,bits)
+            elseif top==12 then result=bit32.band(dst,src); updateLogicFlags(self,result,bits)
+            elseif top==11 then result=dst-src; updateArithmeticFlags(self,dst,src,result,bits,true,false)
+            elseif top==9 then result=dst-src; updateArithmeticFlags(self,dst,src,result,bits,true,true)
+            else result=dst+src; updateArithmeticFlags(self,dst,src,result,bits,false,true) end
+            if top~=11 then
                 self.D[reg]=bit32.bor(bit32.band(self.D[reg],bit32.bnot(maskFor(bits))),bit32.band(result,maskFor(bits)))
             end
             cycles=bits==32 and 12 or 8
+        elseif opmode>=4 and opmode<=6 then
+            local bits=(opmode-4)==0 and 8 or (opmode-4)==1 and 16 or 32
+            local ea=self:DecodeEA(eaMode,eaReg,bits,false)
+            local src=bit32.band(self.D[reg],maskFor(bits))
+            local dst=self:ReadEA(ea)
+            local result
+            if top==8 then result=bit32.bor(dst,src); updateLogicFlags(self,result,bits)
+            elseif top==12 then result=bit32.band(dst,src); updateLogicFlags(self,result,bits)
+            elseif top==11 then result=bit32.bxor(dst,src); updateLogicFlags(self,result,bits)
+            elseif top==9 then result=dst-src; updateArithmeticFlags(self,dst,src,result,bits,true,true)
+            else result=dst+src; updateArithmeticFlags(self,dst,src,result,bits,false,true) end
+            if top~=11 or top==11 then self:WriteEA(ea,result) end
+            cycles=bits==32 and 12 or 8
         else
-            error(string.format("Unsupported ALU direction/opmode %04X at %06X",op,at))
+            error(string.format("Unsupported ALU opmode %04X at %06X",op,at))
         end
 
     elseif top==5 and bit32.band(op,0x00C0)~=0x00C0 then
