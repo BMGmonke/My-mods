@@ -2,7 +2,7 @@
 local Bus={}
 Bus.__index=Bus
 function Bus.new()
-    return setmetatable({Cartridge=nil,CartridgeSize=0,RAM=table.create(65536,0),VDP=nil,InputReader=nil,Pad1TH=true,Pad1Control=0},Bus)
+    return setmetatable({Cartridge=nil,CartridgeSize=0,RAM=table.create(65536,0),Z80RAM=table.create(8192,0),Z80BusRequested=false,Z80ResetReleased=false,VDP=nil,InputReader=nil,Pad1TH=true,Pad1Control=0},Bus)
 end
 function Bus:AttachVDP(vdp) self.VDP=vdp end
 function Bus:GetInterruptLevel() return self.VDP and self.VDP:InterruptLevel() or 0 end
@@ -34,6 +34,11 @@ function Bus:Read8(address)
     if address<0x400000 and self.Cartridge and self.CartridgeSize>0 then
         return bit32.band(self.Cartridge(address%self.CartridgeSize) or 0,255)
     end
+    if address>=0xA00000 and address<=0xA01FFF then
+        if self.Z80BusRequested then return self.Z80RAM[address-0xA00000+1] or 0 end
+        return 0xFF
+    end
+    if address>=0xA04000 and address<=0xA04003 then return 0 end
     if address>=0xA10000 and address<=0xA1001F then
         if address==0xA10001 then return 0xA0 end
         if address==0xA10003 then return self:ReadPad1() end
@@ -45,12 +50,19 @@ function Bus:Read8(address)
 end
 function Bus:Write8(address,value)
     address=bit32.band(address,0xFFFFFF); value=bit32.band(value,255)
+    if address>=0xA00000 and address<=0xA01FFF then
+        if self.Z80BusRequested then self.Z80RAM[address-0xA00000+1]=value end
+        return
+    end
+    if address>=0xA04000 and address<=0xA04003 then return end
     if address==0xA10003 then self.Pad1TH=bit32.band(value,0x40)~=0; return end
     if address==0xA10009 then self.Pad1Control=value; return end
     if address>=0xE00000 then self.RAM[bit32.band(address,0xFFFF)+1]=value end
 end
 function Bus:Read16(address)
     address=bit32.band(address,0xFFFFFF)
+    if address==0xA11100 then return self.Z80BusRequested and 0x0100 or 0 end
+    if address==0xA11200 then return self.Z80ResetReleased and 0x0100 or 0 end
     if self.VDP and address>=0xC00000 and address<=0xC0001E then
         local port=bit32.band(address,0x1C)
         if port==0 then return self.VDP:ReadData()
@@ -68,6 +80,8 @@ function Bus:Read32(address)
 end
 function Bus:Write16(address,value)
     address=bit32.band(address,0xFFFFFF); value=bit32.band(value,0xFFFF)
+    if address==0xA11100 then self.Z80BusRequested=bit32.band(value,0x0100)~=0; return end
+    if address==0xA11200 then self.Z80ResetReleased=bit32.band(value,0x0100)~=0; return end
     if self.VDP and address>=0xC00000 and address<=0xC0001E then
         local port=bit32.band(address,0x1C)
         if port==0 then self.VDP:WriteData(value)
