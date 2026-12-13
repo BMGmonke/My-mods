@@ -18,6 +18,7 @@ function VDP.new()
         AutoIncrement = 2,
         Status = 0x3400,
         VBlank = false,
+        VInterruptPending = false,
     }, VDP)
     return self
 end
@@ -116,13 +117,23 @@ function VDP:WriteData(value)
 end
 
 function VDP:SetVBlank(active)
-    self.VBlank = active == true
+    active=active==true
+    if active and not self.VBlank and bit32.band(self.Registers[2] or 0,0x20)~=0 then
+        self.VInterruptPending=true
+    end
+    self.VBlank=active
+end
+
+function VDP:InterruptLevel()
+    return self.VInterruptPending and 6 or 0
 end
 
 function VDP:ReadStatus()
-    local value = self.Status
-    if self.VBlank then value = bit32.bor(value, 0x0008)
-    else value = bit32.band(value, bit32.bnot(0x0008)) end
+    local value=self.Status
+    if self.VBlank then value=bit32.bor(value,0x0008)
+    else value=bit32.band(value,bit32.bnot(0x0008)) end
+    if self.VInterruptPending then value=bit32.bor(value,0x0080) end
+    self.VInterruptPending=false
     return value
 end
 
