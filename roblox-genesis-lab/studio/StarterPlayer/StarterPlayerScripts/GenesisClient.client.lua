@@ -40,6 +40,7 @@ local ok,err=pcall(function()
     local bus=Bus.new()
     local vdp=VDP.new()
     bus:AttachVDP(vdp)
+    vdp:SetDMAReader(function(address) return bus:Read16(address) end)
     bus:SetInputReader(function() return _G.GenesisInput or {} end)
     local cart=Cartridge.LoadManifest(bus,romFolder)
 
