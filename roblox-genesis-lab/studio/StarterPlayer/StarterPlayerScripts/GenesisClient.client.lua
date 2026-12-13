@@ -6,8 +6,15 @@ local RunService=game:GetService("RunService")
 local player=Players.LocalPlayer
 
 local function statusGui(message,isError)
-    local gui=player:WaitForChild("PlayerGui"):FindFirstChild("GenesisDisplay")
-    if not gui then return end
+    local playerGui=player:WaitForChild("PlayerGui")
+    local gui=playerGui:FindFirstChild("GenesisDisplay")
+    if not gui then
+        gui=Instance.new("ScreenGui")
+        gui.Name="GenesisDisplay"
+        gui.IgnoreGuiInset=true
+        gui.ResetOnSpawn=false
+        gui.Parent=playerGui
+    end
     local label=gui:FindFirstChild("Status")
     if not label then
         label=Instance.new("TextLabel")
@@ -26,9 +33,19 @@ local function statusGui(message,isError)
     label.Visible=true
 end
 
+statusGui("GENESIS EMULATOR: starting client runtime…",false)
+
 local ok,err=pcall(function()
-    local root=ReplicatedStorage:WaitForChild("Genesis")
-    local romFolder=ReplicatedStorage:WaitForChild("GenesisROM")
+    local root=ReplicatedStorage:WaitForChild("Genesis",10)
+    local romFolder=ReplicatedStorage:WaitForChild("GenesisROM",10)
+    if not root or not romFolder then
+        local package=ReplicatedStorage:FindFirstChild("SONIC1Rom")
+        if package then
+            root=root or package:WaitForChild("Genesis",10)
+            romFolder=romFolder or package:WaitForChild("GenesisROM",10)
+        end
+    end
+    assert(root and romFolder,"Missing Genesis / GenesisROM folders in ReplicatedStorage")
     local Bus=require(root:WaitForChild("Bus"))
     local VDP=require(root:WaitForChild("VDP"))
     local Cartridge=require(root:WaitForChild("Cartridge"))
