@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Genesis ROM Inspector + Local Chunk Exporter</title>
+<title>Genesis ROM to Studio Model</title>
 <style>
 :root{color-scheme:dark;font:16px system-ui;background:#10131b;color:#e8edf7}
 body{max-width:760px;margin:24px auto;padding:0 16px}
@@ -17,17 +17,17 @@ small{color:#aebbd2}
 </style>
 </head>
 <body><main>
-<h1>Genesis ROM Inspector + Chunk Exporter</h1>
+<h1>Genesis ROM to Studio Model</h1>
 <p>Select a local .bin/.gen ROM. Everything runs in this browser; no upload or network transfer occurs.</p>
 <input id="rom" type="file" accept=".bin,.gen,.md">
-<div><button id="inspect">Inspect ROM</button><button id="convert" disabled>Prepare Studio ModuleScripts</button></div>
+<div><button id="inspect">Inspect ROM</button><button id="convert" disabled>Build SONIC1Rom.rbxmx</button></div>
 <pre id="out">Waiting for a ROM…</pre>
 <section id="export" hidden>
-<h2>Download ModuleScripts</h2>
-<p>Download every numbered chunk and the manifest, then create a Folder named <b>GenesisROM</b> inside ReplicatedStorage. Add each downloaded Lua file as a ModuleScript using the matching filename (without .lua). Set the manifest values in your client loader.</p>
+<h2>Studio model ready</h2>
+<p>Import <b>SONIC1Rom.rbxmx</b> into Roblox Studio. It contains a folder named <b>SONIC1Rom</b>, every ROM chunk as a ModuleScript, and <b>ROM_Manifest</b>. Move that folder into ReplicatedStorage.</p>
 <div id="downloads"></div>
 </section>
-<small>Local data conversion only. This does not bypass Roblox asset permissions or include any emulator/game content.</small>
+<small>Conversion happens locally in your browser. The ROM is not uploaded anywhere.</small>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -61,15 +61,23 @@ $("convert").addEventListener("click",()=>{
  if(!romBytes)return;
  $("downloads").replaceChildren();
  const count=Math.ceil(romBytes.length/CHUNK);
+ const esc=(s)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+ let xml='<?xml version="1.0" encoding="utf-8"?>\n<roblox version="4">\n<External>null</External>\n<External>nil</External>\n<Item class="Folder" referent="RBX0"><Properties><string name="Name">SONIC1Rom</string></Properties>\n';
  for(let n=0;n<count;n++){
   const part=romBytes.subarray(n*CHUNK,Math.min((n+1)*CHUNK,romBytes.length));
-  const escaped=Array.from(part,x=>"\\"+String(x).padStart(3,"0")).join("");
+  const escaped=Array.from(part,x=>"\\\\ "+String(x).padStart(3,"0")).join("").replace(/\\\\ /g,"\\\\");
   const name="ROM_"+String(n+1).padStart(4,"0");
-  download(name+".lua","-- Local ROM chunk; keep private in your Studio place.\nreturn \""+escaped+"\"\n");
+  const source="-- ROM data chunk "+(n+1)+" of "+count+"\\nreturn \""+escaped+"\"\\n";
+  xml+='<Item class="ModuleScript" referent="RBX'+(n+1)+'"><Properties><string name="Name">'+name+'</string><ProtectedString name="Source"><![CDATA['+source+']]></ProtectedString></Properties></Item>\\n';
  }
- const manifest="-- Genesis ROM chunk manifest\nreturn {ByteLength="+romBytes.length+",ChunkSize="+CHUNK+",ChunkCount="+count+"}\n";
- download("ROM_Manifest.lua",manifest);
+ const manifest="-- Genesis ROM manifest\\nreturn {ByteLength="+romBytes.length+",ChunkSize="+CHUNK+",ChunkCount="+count+"}\\n";
+ xml+='<Item class="ModuleScript" referent="RBX'+(count+1)+'"><Properties><string name="Name">ROM_Manifest</string><ProtectedString name="Source"><![CDATA['+manifest+']]></ProtectedString></Properties></Item>\\n</Item>\\n</roblox>';
+ const blob=new Blob([xml],{type:"application/xml;charset=utf-8"});
+ const url=URL.createObjectURL(blob),a=document.createElement("a");
+ a.href=url;a.download="SONIC1Rom.rbxmx";a.textContent="Download SONIC1Rom.rbxmx";
+ a.addEventListener("click",()=>setTimeout(()=>URL.revokeObjectURL(url),30000),{once:true});
+ $("downloads").appendChild(a);
  $("export").hidden=false;
- $("out").textContent+="\n\nPrepared "+count+" chunks of at most "+CHUNK+" bytes. Download all files below.";
+ $("out").textContent+="\\n\\nBuilt one Studio model containing "+count+" ROM chunks and the manifest. Import SONIC1Rom.rbxmx, then move the SONIC1Rom folder into ReplicatedStorage.";
 });
 </script></body></html>
