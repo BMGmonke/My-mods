@@ -11,7 +11,7 @@ end
 
 local function planeDimensions(vdp)
     local mode = bit32.band(vdp.Registers[16] or 0, 3)
-    local sizes = {32, 64, 128, 128}
+    local sizes = {32, 64, 32, 128}
     local w = sizes[mode + 1]
     mode = bit32.band(bit32.rshift(vdp.Registers[16] or 0, 4), 3)
     local h = sizes[mode + 1]
