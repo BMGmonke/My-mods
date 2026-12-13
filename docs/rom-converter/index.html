@@ -65,7 +65,7 @@ $("convert").addEventListener("click",()=>{
  let xml='<?xml version="1.0" encoding="utf-8"?>\n<roblox version="4">\n<External>null</External>\n<External>nil</External>\n<Item class="Folder" referent="RBX0"><Properties><string name="Name">SONIC1Rom</string></Properties>\n';
  for(let n=0;n<count;n++){
   const part=romBytes.subarray(n*CHUNK,Math.min((n+1)*CHUNK,romBytes.length));
-  const escaped=Array.from(part,x=>"\"+String(x).padStart(3,"0")).join("");
+  const escaped=Array.from(part,x=>"\\"+String(x).padStart(3,"0")).join("");
   const name="ROM_"+String(n+1).padStart(4,"0");
   const source="-- ROM data chunk "+(n+1)+" of "+count+"\\nreturn \""+escaped+"\"\\n";
   xml+='<Item class="ModuleScript" referent="RBX'+(n+1)+'"><Properties><string name="Name">'+name+'</string><ProtectedString name="Source"><![CDATA['+source+']]></ProtectedString></Properties></Item>\\n';
