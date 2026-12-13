@@ -208,7 +208,7 @@ $("place").addEventListener("click",async()=>{
   let xml='<?xml version="1.0" encoding="utf-8"?>\n<roblox version="4">\n<External>null</External>\n<External>nil</External>\n'+open("DataModel","Game")+
    service("Workspace","Workspace","")+
    service("ReplicatedStorage","ReplicatedStorage",folder("Genesis",genesis)+folder("GenesisROM",rom))+
-   service("StarterPlayer","StarterPlayer",folder("StarterPlayerScripts",starterScripts))+
+   service("StarterPlayer","StarterPlayer",service("StarterPlayerScripts","StarterPlayerScripts",starterScripts))+
    "</Item>\n</roblox>";
   const blob=new Blob([xml],{type:"application/xml;charset=utf-8"});
   const url=URL.createObjectURL(blob),a=document.createElement("a");
