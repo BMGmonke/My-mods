@@ -373,8 +373,8 @@ function CPU:Step()
             local sourceStep=(sourceReg==8 and bits==8) and 2 or bits/8
             local destStep=(destReg==8 and bits==8) and 2 or bits/8
             self.A[sourceReg]=bit32.band(self.A[sourceReg]-sourceStep,0xFFFFFFFF)
-            self.A[destReg]=bit32.band(self.A[destReg]-destStep,0xFFFFFFFF)
             local sourceAddress=self.A[sourceReg]
+            self.A[destReg]=bit32.band(self.A[destReg]-destStep,0xFFFFFFFF)
             local destAddress=self.A[destReg]
             if bits==8 then source=self:Read8(sourceAddress); dest=self:Read8(destAddress)
             elseif bits==16 then source=self:Read16(sourceAddress); dest=self:Read16(destAddress)
