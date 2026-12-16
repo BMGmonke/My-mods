@@ -91,7 +91,7 @@ def train(steps=1200, batch=32):
     np.savez(MODEL,**m)
     print("Saved trained-from-random checkpoint:",MODEL)
 
-def generate(prompt, length=300, temperature=0.9):
+def generate_text(prompt, length=300, temperature=0.9):
     if not MODEL.exists(): raise SystemExit("Train first: python scratch.py train")
     z=np.load(MODEL); m={k:z[k] for k in ("E","W1","b1","W2","b2")}
     out=bytearray(prompt.encode("utf-8",errors="replace"))
@@ -104,7 +104,10 @@ def generate(prompt, length=300, temperature=0.9):
         logits-=logits.max(); p=np.exp(logits); p/=p.sum()
         nxt=np.random.choice(256,p=p)
         out.append(nxt)
-    print(out.decode("utf-8",errors="replace"))
+    return out.decode("utf-8",errors="replace")
+
+def generate(prompt, length=300, temperature=0.9):
+    print(generate_text(prompt, length, temperature))
 
 def main():
     p=argparse.ArgumentParser()
