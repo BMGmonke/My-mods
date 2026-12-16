@@ -58,13 +58,13 @@ def worker_loop():
         with state_lock:
             state["round"] += 1
             n = state["round"]
-        topic = topics[(n - 1) % len(topics)]
+        
         if train_lock.acquire(blocking=False):
             try:
                 with state_lock:
                     state.update(busy=True, task="research + training", last_error="")
-                log("Research round " + str(n) + ": " + topic)
-                scratch.collect(topic, 12)
+                log("Research round " + str(n) + ": collecting 50 random articles")
+                scratch.collect_random(50)
                 scratch.train(300, 16)
             except Exception as exc:
                 with state_lock:
@@ -145,7 +145,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(400, {"error": "Enter a topic under 160 characters."})
                 if state["busy"]:
                     return self.send_json(409, {"error": "A task is already running."})
-                run_task("article research", lambda: scratch.collect(topic, pages))
+                run_task("random article research", lambda: scratch.collect_random(count))
                 return self.send_json(202, {"ok": True})
             if path == "/api/train":
                 steps = max(100, min(500000, int(data.get("steps", 500000))))
