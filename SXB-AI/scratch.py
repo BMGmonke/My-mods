@@ -53,7 +53,7 @@ def collect_random(count=1000):
             for page in pages_data.values():
                 article = page.get("extract","").strip()
                 if len(article) > 300:
-                    f.write("\\n\\n" + page.get("title","") + "\\n" + article[:50000])
+                    f.write("\n\n" + page.get("title","") + "\n" + article[:50000])
                     added += 1
                     seen.add(str(page.get("pageid")))
     seen_file.write_text(json.dumps(sorted(seen)), encoding="utf-8")
