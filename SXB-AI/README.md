@@ -23,11 +23,11 @@ In Termux:
 Edit config.json and set search_url to a SearXNG instance that you are authorized to use and that supports JSON output.
 
 ## Local model
-Install llama.cpp using its current Android instructions: https://github.com/ggml-org/llama.cpp
-Place a compatible GGUF model at models/model.gguf. Start:
-    llama-server -m models/model.gguf --host 127.0.0.1 --port 8080 -c 4096
+The default configuration uses the OpenAI-compatible local Ollama endpoint at 127.0.0.1:11434/v1 and model qwen-local:latest. If that model is already installed, start Ollama in Termux and keep config.json at those defaults.
 
-Do not expose the local inference server to the public internet.
+Alternatively, install llama.cpp using its current Android instructions: https://github.com/ggml-org/llama.cpp. Put a compatible GGUF model at models/model.gguf, start llama-server on 127.0.0.1:8080, then change llm_base_url and llm_model in config.json to match.
+
+Do not expose either local inference server to the public internet.
 
 ## Commands
     python sxb.py status
