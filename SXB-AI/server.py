@@ -115,6 +115,7 @@ class Handler(BaseHTTPRequestHandler):
             with state_lock:
                 snap = dict(state)
                 snap["corpus_bytes"] = scratch.CORPUS.stat().st_size if scratch.CORPUS.exists() else 0
+                snap["corpus_ready"] = scratch.CORPUS.exists() and scratch.CORPUS.stat().st_size >= 100
                 snap["checkpoint"] = scratch.MODEL.exists()
                 snap["logs"] = list(log_lines[-30:])
             self.send_json(200, snap)
@@ -129,8 +130,10 @@ class Handler(BaseHTTPRequestHandler):
                 prompt = str(data.get("message", "")).strip()
                 if not prompt or len(prompt) > 1000:
                     return self.send_json(400, {"error": "Enter a message under 1000 characters."})
+                if not scratch.CORPUS.exists() or scratch.CORPUS.stat().st_size < 100:
+                    return self.send_json(400, {"error": "Training corpus is missing or empty. Collect random articles first; expected file: " + str(scratch.CORPUS)})
                 if not scratch.MODEL.exists():
-                    return self.send_json(400, {"error": "Train SXB-AI first."})
+                    return self.send_json(400, {"error": "No model checkpoint found. Start training after collecting articles."})
                 if not train_lock.acquire(blocking=False):
                     return self.send_json(409, {"error": "Training is writing the model. Try chatting again in a moment."})
                 try:
