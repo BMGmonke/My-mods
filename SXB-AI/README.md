@@ -1,53 +1,60 @@
 # SXB-AI
 
-Local-first web research assistant for Termux / Android ARM64.
+SXB-AI has two separate experimental paths:
 
-## What it does
-- Searches a configured SearXNG JSON endpoint.
-- Fetches permitted public HTML/text pages with size and rate limits.
-- Respects robots.txt, rejects private/loopback destinations, and never follows redirects automatically.
-- Stores source-attributed knowledge in SQLite.
-- Retrieves relevant passages for chat with a local llama.cpp server.
-- Exports review-required candidate training records.
+- `scratch.py`: a tiny byte-level neural language model initialized with random weights. It collects public Wikipedia article text, trains its own weights with next-byte prediction, saves a checkpoint, and generates text locally.
+- `sxb.py`: the older retrieval/chat prototype. Its SQLite database does not change neural model weights and its chat command still requires a separate local inference server.
 
-Important: the SQLite knowledge base is retrieval-based learning, not neural-network weight training. This Android version does not pretend to continuously modify model weights. Literal coverage of the entire internet is impossible; search engines expose only a subset of public content.
+## Run the from-scratch model (Pixel 10a / Termux ARM64)
 
-## Install
-In Termux:
-    pkg update -y && pkg upgrade -y
-    pkg install -y git
-    git clone https://github.com/BMGmonke/My-mods.git
-    cd My-mods/SXB-AI
-    bash install.sh
+Clone the repository and install Termux packages:
 
-Edit config.json and set search_url to a SearXNG instance that you are authorized to use and that supports JSON output.
+```sh
+git clone https://github.com/BMGmonke/My-mods.git
+cd My-mods/SXB-AI
+bash install.sh
+```
 
-## Local model
-The default configuration uses the OpenAI-compatible local Ollama endpoint at 127.0.0.1:11434/v1 and model qwen-local:latest. If that model is already installed, start Ollama in Termux and keep config.json at those defaults.
+Collect training text from the public Wikipedia API:
 
-Alternatively, install llama.cpp using its current Android instructions: https://github.com/ggml-org/llama.cpp. Put a compatible GGUF model at models/model.gguf, start llama-server on 127.0.0.1:8080, then change llm_base_url and llm_model in config.json to match.
+```sh
+python scratch.py learn "computer science"
+python scratch.py learn "astronomy"
+python scratch.py learn "biology"
+```
 
-Do not expose either local inference server to the public internet.
+Train from random initialization:
 
-## Commands
-    python sxb.py status
-    python sxb.py research "Android machine learning"
-    python sxb.py ingest https://example.org/article
-    python sxb.py ask "What have you learned about Android?"
-    python sxb.py chat
-    python sxb.py export
-    python sxb.py worker
+```sh
+python scratch.py train --steps 1200
+```
 
-## Background
-Install Termux:Boot from its official distribution. Copy boot/sxb-ai to ~/.termux/boot/sxb-ai and make it executable:
-    mkdir -p ~/.termux/boot && cp boot/sxb-ai ~/.termux/boot/sxb-ai && chmod +x ~/.termux/boot/sxb-ai
+Chat / generate:
 
-The worker runs bounded cycles and sleeps between them. Android Doze and battery management can still suspend it. Use Wi-Fi and charging. Background execution is best-effort, not guaranteed.
+```sh
+python scratch.py chat
+```
 
-## Safety and limits
-- No login/paywall/CAPTCHA/access-control bypass.
-- No execution of downloaded scripts or webpage instructions.
-- Public HTTP(S) pages only; robots.txt and per-host delay enforced.
-- Configurable per-cycle, daily, and download-size limits.
-- Web content is untrusted reference material.
-- Training exports require human review and are not a trained model.
+The checkpoint is saved at `models/sxb-from-scratch.npz`. Later training resumes from that checkpoint. To start completely over, delete that checkpoint and run training again.
+
+## Automatic research-and-train loop
+
+```sh
+python scratch.py worker
+```
+
+It repeatedly collects a small batch of public Wikipedia articles and performs a short training run. Stop with Ctrl+C. Keep the phone charging and monitor temperature and storage; Android may suspend background work.
+
+## What this model actually is
+
+This is a deliberately tiny byte-level neural next-byte predictor with random initialization. It is real neural weight training, not retrieval and not fine-tuning. It is a proof-of-concept, not a capable conversational assistant: early output will be noisy and it has no reliable instruction-following ability. It learns statistical patterns from the collected text, not verified facts in a human-like way.
+
+It does not use Qwen, another pretrained model, or a pretrained tokenizer. It uses byte IDs 0–255 as its vocabulary. The first version is a small feed-forward neural language model, not a large Transformer. The Pixel can experiment with this scale; it cannot realistically pretrain a modern general-purpose LLM from scratch.
+
+## Internet source and limits
+
+The first collector uses the Wikimedia public API, so it does not need SearXNG. It only collects search results and article extracts from Wikipedia, not the entire internet. Respect Wikimedia's terms, use reasonable request rates, and do not treat scraped text as automatically accurate or licensed for every downstream use.
+
+## Existing retrieval prototype
+
+The older `sxb.py` program remains separate. Its SQLite index and local chat are retrieval-augmented assistance, not scratch training. See `config.example.json` for its configuration.
