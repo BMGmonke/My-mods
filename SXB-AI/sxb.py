@@ -28,7 +28,7 @@ class Extractor(HTMLParser):
         if not self.drop: self.parts.append(data)
 
 def tidy(s):
-    return re.sub(r"\n\\s*\n+","\n\n",re.sub(r"[ \\t\\r\\f\\v]+"," "," ".join(s.split()))).strip()
+    return re.sub(r"\s+"," "," ".join(s.split())).strip()
 
 def stamp(): return datetime.now(timezone.utc).isoformat()
 
