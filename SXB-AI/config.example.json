@@ -1,0 +1,25 @@
+{
+  "search_url": "https://YOUR-SEARXNG-INSTANCE/search",
+  "search_categories": "general",
+  "language": "en",
+  "results_per_query": 5,
+  "max_pages_per_cycle": 3,
+  "max_pages_per_day": 20,
+  "max_bytes_per_page": 1200000,
+  "request_timeout_seconds": 18,
+  "per_host_delay_seconds": 8,
+  "worker_interval_minutes": 60,
+  "topics": [
+    "general science",
+    "technology",
+    "history",
+    "mathematics",
+    "computer science"
+  ],
+  "user_agent": "SXB-AI/0.1 personal research bot",
+  "llm_base_url": "http://127.0.0.1:8080/v1",
+  "llm_model": "local-model",
+  "llm_timeout_seconds": 100,
+  "max_context_chars": 10000,
+  "database_path": "data/sxb.sqlite3"
+}
