@@ -27,6 +27,6 @@ $("learn").onclick=()=>action("learn","/api/learn",{count:Number($("count").valu
 $("train").onclick=()=>action("train","/api/train",{steps:Number($("steps").value)});
 $("start").onclick=()=>action("start","/api/worker/start");
 $("stop").onclick=()=>action("stop","/api/worker/stop");
-async function refresh(){try{const s=await (await fetch("/api/status",{cache:"no-store"})).json();$("connection").textContent="● Connected to Termux";$("checkpoint").textContent=s.checkpoint?"Ready":"Not trained";$("corpus").textContent=(s.corpus_bytes/1024).toFixed(1)+" KB";$("task").textContent=s.task+(s.busy?"…":"");$("worker").textContent="Background worker: "+(s.worker?"ON":"off")+" • round "+s.round;$("error").textContent=s.last_error||"";$("logs").textContent=s.logs.join("\n")||"No activity yet"}catch(e){$("connection").textContent="● Termux server offline"}}
+async function refresh(){try{const s=await (await fetch("/api/status",{cache:"no-store"})).json();$("connection").textContent="● Connected to Termux";$("checkpoint").textContent=s.checkpoint?"Ready":"Not trained";$("corpus").textContent=(s.corpus_bytes/1024).toFixed(1)+" KB"+(s.corpus_ready?" • ready":" • EMPTY — collect articles");$("task").textContent=s.task+(s.busy?"…":"");$("worker").textContent="Background worker: "+(s.worker?"ON":"off")+" • round "+s.round;$("error").textContent=s.last_error||"";$("logs").textContent=s.logs.join("\n")||"No activity yet"}catch(e){$("connection").textContent="● Termux server offline"}}
 refresh();setInterval(refresh,2000);
 </script></body></html>
