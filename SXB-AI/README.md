@@ -15,11 +15,10 @@ Important: the SQLite knowledge base is retrieval-based learning, not neural-net
 ## Install
 In Termux:
     pkg update -y && pkg upgrade -y
-    pkg install -y python git
+    pkg install -y git
     git clone https://github.com/BMGmonke/My-mods.git
     cd My-mods/SXB-AI
-    python -m pip install -r requirements.txt
-    cp config.example.json config.json
+    bash install.sh
 
 Edit config.json and set search_url to a SearXNG instance that you are authorized to use and that supports JSON output.
 
