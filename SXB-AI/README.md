@@ -5,6 +5,20 @@ SXB-AI has two separate experimental paths:
 - `scratch.py`: a tiny byte-level neural language model initialized with random weights. It collects public Wikipedia article text, trains its own weights with next-byte prediction, saves a checkpoint, and generates text locally.
 - `sxb.py`: the older retrieval/chat prototype. Its SQLite database does not change neural model weights and its chat command still requires a separate local inference server.
 
+## Localhost web control panel
+
+Start the Termux server:
+
+```sh
+cd ~/My-mods/SXB-AI
+git pull
+python server.py
+```
+
+Open this address in the phone's browser: `http://127.0.0.1:8765`.
+
+The page talks to the Python process over loopback. It supports local chat, collecting Wikipedia articles, manual training, and a background research-and-training worker. Keep the Termux process running while using the page; stop the server with Ctrl+C. The server binds only to `127.0.0.1`, so it is not exposed to your Wi-Fi network.
+
 ## Run the from-scratch model (Pixel 10a / Termux ARM64)
 
 Clone the repository and install Termux packages:
