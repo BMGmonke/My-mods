@@ -19,10 +19,10 @@ CORPUS = DATA / "web-corpus.txt"
 API = "https://en.wikipedia.org/w/api.php"
 UA = "SXB-AI/0.2 (personal educational research project)"
 
-def collect(topic, pages=25):
-    """Collect many matching public encyclopedia articles, following API continuation."""
+def collect_random(count=1000):
+    """Collect up to count randomly selected public Wikipedia articles."""
     DATA.mkdir(exist_ok=True)
-    pages = max(1, min(200, int(pages)))
+    count = max(1, min(1000, int(count)))
     seen_file = DATA / "collected-pageids.json"
     try:
         seen = set(json.loads(seen_file.read_text(encoding="utf-8")))
@@ -30,22 +30,23 @@ def collect(topic, pages=25):
         seen = set()
     found = []
     continuation = {}
-    while len(found) < pages:
-        params = {"action":"query","list":"search","srsearch":topic,
-                  "srlimit":min(50, pages-len(found)),"format":"json"}
+    while len(found) < count:
+        params = {"action":"query","generator":"random","grnnamespace":0,
+                  "grnlimit":min(50, count-len(found)),"prop":"info","format":"json"}
         params.update(continuation)
         result = api_get(params)
-        for item in result.get("query",{}).get("search",[]):
-            pid = str(item["pageid"])
+        pages = result.get("query",{}).get("pages",{})
+        for page in pages.values():
+            pid = str(page["pageid"])
             if pid not in seen:
-                found.append((pid, item.get("title","")))
+                found.append(pid)
         continuation = result.get("continue", {})
-        if not continuation or not result.get("query",{}).get("search"):
+        if not continuation or not pages:
             break
     added = 0
     for offset in range(0, len(found), 50):
         batch = found[offset:offset+50]
-        result = api_get({"action":"query","pageids":"|".join(pid for pid,_ in batch),
+        result = api_get({"action":"query","pageids":"|".join(batch),
             "prop":"extracts","explaintext":1,"exsectionformat":"plain","format":"json"})
         pages_data = result.get("query",{}).get("pages",{})
         with CORPUS.open("a", encoding="utf-8") as f:
@@ -56,7 +57,7 @@ def collect(topic, pages=25):
                     added += 1
                     seen.add(str(page.get("pageid")))
     seen_file.write_text(json.dumps(sorted(seen)), encoding="utf-8")
-    print(f"Collected {added} new articles for {topic!r} (requested up to {pages}). Corpus: {CORPUS}")
+    print(f"Collected {added} new random articles (requested up to {count}). Corpus: {CORPUS}")
     return added
 
 def init_model():
@@ -132,12 +133,12 @@ def generate(prompt, length=300, temperature=0.9):
 def main():
     p=argparse.ArgumentParser()
     sub=p.add_subparsers(dest="cmd",required=True)
-    q=sub.add_parser("learn"); q.add_argument("topic",nargs="+"); q.add_argument("--pages",type=int,default=25)
+    q=sub.add_parser("learn"); q.add_argument("--count",type=int,default=1000)
     q=sub.add_parser("train"); q.add_argument("--steps",type=int,default=500000); q.add_argument("--batch",type=int,default=32)
     q=sub.add_parser("chat")
     q=sub.add_parser("worker"); q.add_argument("--rounds",type=int,default=0)
     a=p.parse_args()
-    if a.cmd=="learn": collect(" ".join(a.topic),a.pages)
+    if a.cmd=="learn": collect_random(a.count)
     elif a.cmd=="train": train(a.steps,a.batch)
     elif a.cmd=="chat":
         print("SXB-AI scratch chat. Tiny experimental model; /exit to quit.")
