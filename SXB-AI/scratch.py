@@ -148,14 +148,10 @@ def main():
             if prompt.lower() in ("/exit","/quit"): break
             if prompt: generate(prompt)
     elif a.cmd=="worker":
-        topics=["science","computer science","astronomy","history","biology","mathematics","engineering"]
         n=0
         while not a.rounds or n<a.rounds:
-            topic=topics[n%len(topics)]
             try:
-                collect(topic,3)
+                collect_random(50)
                 train(300,16)
             except Exception as e: print("Worker cycle failed:",e)
             n+=1; time.sleep(30)
-
-if __name__=="__main__": main()
