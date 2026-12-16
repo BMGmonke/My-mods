@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""SXB-AI: tiny byte-level neural language model, random initialization only."""
+import argparse, json, random, time
+from pathlib import Path
+import requests
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent
+DATA = ROOT / "data"
+MODEL = ROOT / "models" / "sxb-from-scratch.npz"
+CORPUS = DATA / "web-corpus.txt"
+API = "https://en.wikipedia.org/w/api.php"
+UA = "SXB-AI/0.2 (personal educational research project)"
+
+def collect(topic, pages=5):
+    DATA.mkdir(exist_ok=True)
+    s = requests.Session()
+    s.headers["User-Agent"] = UA
+    r = s.get(API, params={"action":"query","list":"search","srsearch":topic,
+        "srlimit":pages,"format":"json"}, timeout=25)
+    r.raise_for_status()
+    ids = [x["pageid"] for x in r.json().get("query",{}).get("search",[])]
+    if not ids:
+        print("No Wikipedia results for:", topic); return 0
+    r = s.get(API, params={"action":"query","pageids":"|".join(map(str,ids)),
+        "prop":"extracts","explaintext":1,"exsectionformat":"plain","format":"json"}, timeout=25)
+    r.raise_for_status()
+    pages_data = r.json().get("query",{}).get("pages",{})
+    added = 0
+    with CORPUS.open("a", encoding="utf-8") as f:
+        for page in pages_data.values():
+            text = page.get("extract","").strip()
+            if len(text) > 300:
+                f.write("\n\n" + page.get("title","") + "\n" + text[:30000])
+                added += 1
+    print(f"Collected {added} articles for {topic!r}. Corpus: {CORPUS}")
+    return added
+
+def init_model():
+    # Every parameter is randomly initialized. No pretrained weights/tokenizer.
+    rng = np.random.default_rng()
+    return {
+      "E": (rng.standard_normal((256,24))*0.06).astype(np.float32),
+      "W1": (rng.standard_normal((32*24,96))*0.025).astype(np.float32),
+      "b1": np.zeros(96,np.float32),
+      "W2": (rng.standard_normal((96,256))*0.025).astype(np.float32),
+      "b2": np.zeros(256,np.float32)
+    }
+
+def train(steps=1200, batch=32):
+    if not CORPUS.exists() or CORPUS.stat().st_size < 1000:
+        raise SystemExit("No training corpus yet. Run: python scratch.py learn \"science\"")
+    raw = CORPUS.read_bytes()
+    data = np.frombuffer(raw,dtype=np.uint8).astype(np.int64)
+    if len(data) < 100:
+        raise SystemExit("Not enough text collected yet.")
+    m = init_model()
+    if MODEL.exists():
+        old = np.load(MODEL)
+        m = {k:old[k].astype(np.float32) for k in ("E","W1","b1","W2","b2")}
+        print("Resuming SXB-AI checkpoint.")
+    # Adam state
+    keys=list(m); mom={k:np.zeros_like(m[k]) for k in keys}; vel={k:np.zeros_like(m[k]) for k in keys}
+    lr=0.001; ctx=32
+    for step in range(1,steps+1):
+        ix=np.random.randint(ctx,len(data)-1,size=batch)
+        x=np.stack([data[i-ctx:i] for i in ix])
+        y=data[ix]
+        emb=m["E"][x].reshape(batch,-1)
+        h0=emb@m["W1"]+m["b1"]; h=np.tanh(h0)
+        logits=h@m["W2"]+m["b2"]; logits-=logits.max(axis=1,keepdims=True)
+        probs=np.exp(logits); probs/=probs.sum(axis=1,keepdims=True)
+        loss=-np.log(probs[np.arange(batch),y]+1e-9).mean()
+        d=probs; d[np.arange(batch),y]-=1; d/=batch
+        grads={}
+        grads["W2"]=h.T@d; grads["b2"]=d.sum(axis=0)
+        dh=(d@m["W2"].T)*(1-h*h)
+        grads["W1"]=emb.T@dh; grads["b1"]=dh.sum(axis=0)
+        demb=dh@m["W1"].T
+        grads["E"]=np.zeros_like(m["E"])
+        np.add.at(grads["E"],x.reshape(-1),demb.reshape(-1,24))
+        for k in keys:
+            mom[k]=0.9*mom[k]+0.1*grads[k]
+            vel[k]=0.999*vel[k]+0.001*(grads[k]**2)
+            m[k]-=lr*(mom[k]/(1-0.9**step))/(np.sqrt(vel[k]/(1-0.999**step))+1e-8)
+        if step%100==0: print(f"step {step}/{steps} loss={loss:.4f}",flush=True)
+    MODEL.parent.mkdir(exist_ok=True)
+    np.savez(MODEL,**m)
+    print("Saved trained-from-random checkpoint:",MODEL)
+
+def generate(prompt, length=300, temperature=0.9):
+    if not MODEL.exists(): raise SystemExit("Train first: python scratch.py train")
+    z=np.load(MODEL); m={k:z[k] for k in ("E","W1","b1","W2","b2")}
+    out=bytearray(prompt.encode("utf-8",errors="replace"))
+    ctx=32
+    for _ in range(length):
+        x=np.zeros(ctx,dtype=np.int64)
+        tail=out[-ctx:]; x[-len(tail):]=np.frombuffer(tail,dtype=np.uint8)
+        h=np.tanh(m["E"][x].reshape(1,-1)@m["W1"]+m["b1"])
+        logits=(h@m["W2"]+m["b2"])[0]/max(0.15,temperature)
+        logits-=logits.max(); p=np.exp(logits); p/=p.sum()
+        nxt=np.random.choice(256,p=p)
+        out.append(nxt)
+    print(out.decode("utf-8",errors="replace"))
+
+def main():
+    p=argparse.ArgumentParser()
+    sub=p.add_subparsers(dest="cmd",required=True)
+    q=sub.add_parser("learn"); q.add_argument("topic",nargs="+"); q.add_argument("--pages",type=int,default=5)
+    q=sub.add_parser("train"); q.add_argument("--steps",type=int,default=1200); q.add_argument("--batch",type=int,default=32)
+    q=sub.add_parser("chat")
+    q=sub.add_parser("worker"); q.add_argument("--rounds",type=int,default=0)
+    a=p.parse_args()
+    if a.cmd=="learn": collect(" ".join(a.topic),a.pages)
+    elif a.cmd=="train": train(a.steps,a.batch)
+    elif a.cmd=="chat":
+        print("SXB-AI scratch chat. Tiny experimental model; /exit to quit.")
+        while True:
+            try: prompt=input("\nYou> ").strip()
+            except (EOFError,KeyboardInterrupt): break
+            if prompt.lower() in ("/exit","/quit"): break
+            if prompt: generate(prompt)
+    elif a.cmd=="worker":
+        topics=["science","computer science","astronomy","history","biology","mathematics","engineering"]
+        n=0
+        while not a.rounds or n<a.rounds:
+            topic=topics[n%len(topics)]
+            try:
+                collect(topic,3)
+                train(300,16)
+            except Exception as e: print("Worker cycle failed:",e)
+            n+=1; time.sleep(30)
+
+if __name__=="__main__": main()
