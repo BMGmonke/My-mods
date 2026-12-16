@@ -17,7 +17,7 @@ python server.py
 
 Open this address in the phone's browser: `http://127.0.0.1:8765`.
 
-The page talks to the Python process over loopback. It supports local chat, collecting up to 1,000 randomly selected Wikipedia articles per collection, manual training (default 500,000 steps), and a background research-and-training worker. Research currently selects random articles from Wikipedia's public API; it does not crawl the entire web. A 500,000-step run can take a very long time on a phone. Keep the Termux process running while using the page; stop the server with Ctrl+C. The server binds only to `127.0.0.1`, so it is not exposed to your Wi-Fi network.
+The page talks to the Python process over loopback. It supports local chat, collecting up to 1,000 randomly selected Wikipedia articles per collection, manual training (default 500,000 steps), and a background research-and-training worker. Research currently selects random articles from Wikipedia's public API; it does not crawl the entire web. Requests are spaced at least 2.5 seconds apart, use batches of 10, and automatically honor Retry-After / exponential backoff after HTTP 429 or server errors. Collecting 1,000 articles will therefore take several minutes or longer. A 500,000-step run can take a very long time on a phone. Keep the Termux process running while using the page; stop the server with Ctrl+C. The server binds only to `127.0.0.1`, so it is not exposed to your Wi-Fi network.
 
 ## Run the from-scratch model (Pixel 10a / Termux ARM64)
 
@@ -67,7 +67,7 @@ It does not use Qwen, another pretrained model, or a pretrained tokenizer. It us
 
 ## Internet source and limits
 
-The first collector uses the Wikimedia public API, so it does not need SearXNG. It only collects search results and article extracts from Wikipedia, not the entire internet. Respect Wikimedia's terms, use reasonable request rates, and do not treat scraped text as automatically accurate or licensed for every downstream use.
+The first collector uses the Wikimedia public API, so it does not need SearXNG. It only collects search results and article extracts from Wikipedia, not the entire internet. The collector spaces API requests at least 2.5 seconds apart, uses batches of 10, and honors Retry-After / exponential backoff after HTTP 429 or server errors. Respect Wikimedia's terms and do not treat scraped text as automatically accurate or licensed for every downstream use.
 
 ## Existing retrieval prototype
 
