@@ -1,0 +1,6 @@
+config.json
+data/
+models/
+logs/
+__pycache__/
+*.pyc
