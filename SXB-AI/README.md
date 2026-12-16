@@ -17,7 +17,7 @@ python server.py
 
 Open this address in the phone's browser: `http://127.0.0.1:8765`.
 
-The page talks to the Python process over loopback. It supports local chat, collecting batches of up to 200 matching Wikipedia articles per search, manual training (default 500,000 steps), and a background research-and-training worker. Research currently uses Wikipedia's public API; it does not crawl the entire web. A 500,000-step run can take a very long time on a phone. Keep the Termux process running while using the page; stop the server with Ctrl+C. The server binds only to `127.0.0.1`, so it is not exposed to your Wi-Fi network.
+The page talks to the Python process over loopback. It supports local chat, collecting up to 1,000 randomly selected Wikipedia articles per collection, manual training (default 500,000 steps), and a background research-and-training worker. Research currently selects random articles from Wikipedia's public API; it does not crawl the entire web. A 500,000-step run can take a very long time on a phone. Keep the Termux process running while using the page; stop the server with Ctrl+C. The server binds only to `127.0.0.1`, so it is not exposed to your Wi-Fi network.
 
 ## Run the from-scratch model (Pixel 10a / Termux ARM64)
 
