@@ -11,19 +11,19 @@
 </div>
 <section class="panel"><h2>Chat with SXB-AI</h2><div class="chatlog" id="chatlog"><div class="muted">Your messages are sent to the model running locally in Termux.</div></div><form id="chatform"><div class="row"><input id="message" placeholder="Message SXB-AI…" maxlength="1000" autocomplete="off"><button id="send">Send</button></div></form></section>
 <div class="grid">
-<section class="panel"><h2>Research articles</h2><label class="muted" for="topic">Search topic across Wikipedia articles</label><input id="topic" value="computer science" maxlength="160"><label class="muted" for="pages">Articles to collect (1–200)</label><input id="pages" type="number" min="1" max="200" value="25"><button class="wide" id="learn">Search & collect articles</button></section>
+<section class="panel"><h2>Research articles</h2><p class="muted">No topic needed. SXB-AI discovers random Wikipedia articles automatically.</p><label class="muted" for="count">Maximum articles to collect (1–1,000)</label><input id="count" type="number" min="1" max="1000" value="1000"><button class="wide" id="learn">Collect random articles</button></section>
 <section class="panel"><h2>Train the model</h2><label class="muted" for="steps">Training steps (100–500,000)</label><input id="steps" type="number" min="100" max="500000" step="1000" value="500000"><button class="wide" id="train">Train / continue training</button><p class="muted">Training updates the existing random-initialized neural weights and saves a checkpoint.</p></section>
 </div>
-<section class="panel"><h2>Background research + training</h2><p class="muted">Repeatedly searches different topics, collects batches of public Wikipedia articles, then trains a short round. Runs on the phone in Termux.</p><button id="start">Start background worker</button><button class="stop" id="stop">Stop worker</button></section>
+<section class="panel"><h2>Background research + training</h2><p class="muted">Repeatedly discovers random Wikipedia articles, collects batches, then trains a short round. Runs on the phone in Termux.</p><button id="start">Start background worker</button><button class="stop" id="stop">Stop worker</button></section>
 <section class="panel" style="margin-top:14px"><h2>Activity log</h2><pre id="logs">Waiting for Termux…</pre></section>
-<p class="muted">Research currently uses the public Wikipedia API; it does not crawl the entire web. This is an experimental tiny byte-level model, not a capable modern LLM. The page only works while the Termux server is running. Bound to 127.0.0.1 only.</p>
+<p class="muted">Research currently selects random articles from Wikipedia using its public API; it does not crawl the entire web. This is an experimental tiny byte-level model, not a capable modern LLM. The page only works while the Termux server is running. Bound to 127.0.0.1 only.</p>
 </main><script>
 const $=id=>document.getElementById(id);
 async function api(path,data={}){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});const j=await r.json();if(!r.ok)throw Error(j.error||"Request failed");return j}
 function addMsg(who,text){const d=document.createElement("div");d.className="msg "+(who==="You"?"you":"ai");d.textContent=who+": "+text;$("chatlog").append(d);$("chatlog").scrollTop=$("chatlog").scrollHeight}
 $("chatform").addEventListener("submit",async e=>{e.preventDefault();const m=$("message").value.trim();if(!m)return;$("message").value="";addMsg("You",m);$("send").disabled=true;try{const r=await api("/api/chat",{message:m});addMsg("SXB-AI",r.reply)}catch(err){addMsg("System",err.message)}finally{$("send").disabled=false}});
 async function action(btn,path,data){$(btn).disabled=true;try{await api(path,data)}catch(e){$("error").textContent=e.message}finally{setTimeout(()=>$(btn).disabled=false,1200)}}
-$("learn").onclick=()=>action("learn","/api/learn",{topic:$("topic").value,pages:Number($("pages").value)});
+$("learn").onclick=()=>action("learn","/api/learn",{count:Number($("count").value)});
 $("train").onclick=()=>action("train","/api/train",{steps:Number($("steps").value)});
 $("start").onclick=()=>action("start","/api/worker/start");
 $("stop").onclick=()=>action("stop","/api/worker/stop");
