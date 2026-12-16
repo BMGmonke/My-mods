@@ -6,7 +6,7 @@ case "$(uname -m)" in
   *) echo "SXB-AI currently targets 64-bit ARM Android (aarch64)."; exit 1 ;;
 esac
 pkg update -y
-pkg install -y python git clang cmake make pkg-config python-numpy python-requests
+pkg install -y python python-numpy git
 mkdir -p data models logs
 if [ ! -f config.json ]; then cp config.example.json config.json; fi
 echo
