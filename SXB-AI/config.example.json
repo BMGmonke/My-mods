@@ -42,8 +42,8 @@
     "psychology"
   ],
   "user_agent": "SXB-AI/0.1 personal research bot",
-  "llm_base_url": "http://127.0.0.1:8080/v1",
-  "llm_model": "local-model",
+  "llm_base_url": "http://127.0.0.1:11434/v1",
+  "llm_model": "qwen-local:latest",
   "llm_timeout_seconds": 100,
   "max_context_chars": 10000,
   "database_path": "data/sxb.sqlite3"
