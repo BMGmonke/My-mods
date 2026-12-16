@@ -1,0 +1,4 @@
+#!/data/data/com.termux/files/usr/bin/sh
+cd "$HOME/My-mods/SXB-AI" || exit 1
+mkdir -p logs
+nohup python sxb.py worker >> logs/worker.log 2>&1 &
