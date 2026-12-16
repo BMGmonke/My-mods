@@ -19,24 +19,44 @@ CORPUS = DATA / "web-corpus.txt"
 API = "https://en.wikipedia.org/w/api.php"
 UA = "SXB-AI/0.2 (personal educational research project)"
 
-def collect(topic, pages=5):
+def collect(topic, pages=25):
+    """Collect many matching public encyclopedia articles, following API continuation."""
     DATA.mkdir(exist_ok=True)
-    result = api_get({"action":"query","list":"search","srsearch":topic,
-        "srlimit":pages,"format":"json"})
-    ids = [x["pageid"] for x in result.get("query",{}).get("search",[])]
-    if not ids:
-        print("No Wikipedia results for:", topic); return 0
-    result = api_get({"action":"query","pageids":"|".join(map(str,ids)),
-        "prop":"extracts","explaintext":1,"exsectionformat":"plain","format":"json"})
-    pages_data = result.get("query",{}).get("pages",{})
+    pages = max(1, min(200, int(pages)))
+    seen_file = DATA / "collected-pageids.json"
+    try:
+        seen = set(json.loads(seen_file.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        seen = set()
+    found = []
+    continuation = {}
+    while len(found) < pages:
+        params = {"action":"query","list":"search","srsearch":topic,
+                  "srlimit":min(50, pages-len(found)),"format":"json"}
+        params.update(continuation)
+        result = api_get(params)
+        for item in result.get("query",{}).get("search",[]):
+            pid = str(item["pageid"])
+            if pid not in seen:
+                found.append((pid, item.get("title","")))
+        continuation = result.get("continue", {})
+        if not continuation or not result.get("query",{}).get("search"):
+            break
     added = 0
-    with CORPUS.open("a", encoding="utf-8") as f:
-        for page in pages_data.values():
-            text = page.get("extract","").strip()
-            if len(text) > 300:
-                f.write("\n\n" + page.get("title","") + "\n" + text[:30000])
-                added += 1
-    print(f"Collected {added} articles for {topic!r}. Corpus: {CORPUS}")
+    for offset in range(0, len(found), 50):
+        batch = found[offset:offset+50]
+        result = api_get({"action":"query","pageids":"|".join(pid for pid,_ in batch),
+            "prop":"extracts","explaintext":1,"exsectionformat":"plain","format":"json"})
+        pages_data = result.get("query",{}).get("pages",{})
+        with CORPUS.open("a", encoding="utf-8") as f:
+            for page in pages_data.values():
+                article = page.get("extract","").strip()
+                if len(article) > 300:
+                    f.write("\\n\\n" + page.get("title","") + "\\n" + article[:50000])
+                    added += 1
+                    seen.add(str(page.get("pageid")))
+    seen_file.write_text(json.dumps(sorted(seen)), encoding="utf-8")
+    print(f"Collected {added} new articles for {topic!r} (requested up to {pages}). Corpus: {CORPUS}")
     return added
 
 def init_model():
@@ -50,7 +70,7 @@ def init_model():
       "b2": np.zeros(256,np.float32)
     }
 
-def train(steps=1200, batch=32):
+def train(steps=500000, batch=32):
     if not CORPUS.exists() or CORPUS.stat().st_size < 1000:
         raise SystemExit("No training corpus yet. Run: python scratch.py learn \"science\"")
     raw = CORPUS.read_bytes()
@@ -112,8 +132,8 @@ def generate(prompt, length=300, temperature=0.9):
 def main():
     p=argparse.ArgumentParser()
     sub=p.add_subparsers(dest="cmd",required=True)
-    q=sub.add_parser("learn"); q.add_argument("topic",nargs="+"); q.add_argument("--pages",type=int,default=5)
-    q=sub.add_parser("train"); q.add_argument("--steps",type=int,default=1200); q.add_argument("--batch",type=int,default=32)
+    q=sub.add_parser("learn"); q.add_argument("topic",nargs="+"); q.add_argument("--pages",type=int,default=25)
+    q=sub.add_parser("train"); q.add_argument("--steps",type=int,default=500000); q.add_argument("--batch",type=int,default=32)
     q=sub.add_parser("chat")
     q=sub.add_parser("worker"); q.add_argument("--rounds",type=int,default=0)
     a=p.parse_args()
