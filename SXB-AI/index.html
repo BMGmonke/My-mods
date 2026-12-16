@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10151f"><title>SXB-AI Control</title>
+<style>
+:root{color-scheme:dark;--bg:#0c111a;--panel:#151e2b;--line:#29384c;--text:#e8eef8;--muted:#9eacc0;--accent:#75d6bd;--blue:#86aaff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}main{max-width:900px;margin:auto;padding:22px 16px 50px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:26px;margin:0}h2{font-size:17px;margin:0 0 14px}.sub,.muted{color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:18px 0}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}.stat{font-size:22px;font-weight:700}.status{color:var(--accent)}input,textarea,button{font:inherit;border-radius:9px}input,textarea{width:100%;background:#0d1420;color:var(--text);border:1px solid var(--line);padding:11px;margin:5px 0 10px}button{border:0;background:var(--accent);color:#071711;font-weight:700;padding:10px 14px;cursor:pointer;margin:3px}button.secondary{background:#2a3a50;color:var(--text)}button.stop{background:#70404a;color:white}button:disabled{opacity:.45;cursor:wait}.chatlog{height:300px;overflow:auto;background:#0d1420;border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;white-space:pre-wrap}.msg{padding:9px 11px;margin:7px 0;border-radius:9px;background:#1c2a3b;overflow-wrap:anywhere}.msg.you{border-left:3px solid var(--blue)}.msg.ai{border-left:3px solid var(--accent)}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted);font-size:12px;max-height:180px;overflow:auto}.row{display:flex;gap:7px}.row input{flex:1}.row button{white-space:nowrap}.wide{width:100%}
+</style></head><body><main>
+<div class="top"><div><h1>💾 SXB-AI</h1><div class="sub">Local model • Termux-powered control panel</div></div><div class="status" id="connection">Connecting…</div></div>
+<div class="grid">
+<section class="panel"><div class="muted">Model checkpoint</div><div class="stat" id="checkpoint">—</div><div class="muted">Training corpus</div><div class="stat" id="corpus">—</div></section>
+<section class="panel"><div class="muted">Current task</div><div class="stat" id="task">idle</div><div class="muted" id="worker">Background worker: off</div><div class="muted" id="error"></div></section>
+</div>
+<section class="panel"><h2>Chat with SXB-AI</h2><div class="chatlog" id="chatlog"><div class="muted">Your messages are sent to the model running locally in Termux.</div></div><form id="chatform"><div class="row"><input id="message" placeholder="Message SXB-AI…" maxlength="1000" autocomplete="off"><button id="send">Send</button></div></form></section>
+<div class="grid">
+<section class="panel"><h2>Research articles</h2><label class="muted" for="topic">Topic to search on Wikipedia</label><input id="topic" value="computer science" maxlength="160"><label class="muted" for="pages">Articles (1–10)</label><input id="pages" type="number" min="1" max="10" value="3"><button class="wide" id="learn">Search & collect articles</button></section>
+<section class="panel"><h2>Train the model</h2><label class="muted" for="steps">Training steps (100–20,000)</label><input id="steps" type="number" min="100" max="20000" step="100" value="1200"><button class="wide" id="train">Train / continue training</button><p class="muted">Training updates the existing random-initialized neural weights and saves a checkpoint.</p></section>
+</div>
+<section class="panel"><h2>Background research + training</h2><p class="muted">Repeatedly collects a few public Wikipedia articles, then trains a short round. Runs on the phone in Termux.</p><button id="start">Start background worker</button><button class="stop" id="stop">Stop worker</button></section>
+<section class="panel" style="margin-top:14px"><h2>Activity log</h2><pre id="logs">Waiting for Termux…</pre></section>
+<p class="muted">This is an experimental tiny byte-level model, not a capable modern LLM. The page only works while the Termux server is running. Bound to 127.0.0.1 only.</p>
+</main><script>
+const $=id=>document.getElementById(id);
+async function api(path,data={}){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});const j=await r.json();if(!r.ok)throw Error(j.error||"Request failed");return j}
+function addMsg(who,text){const d=document.createElement("div");d.className="msg "+(who==="You"?"you":"ai");d.textContent=who+": "+text;$("chatlog").append(d);$("chatlog").scrollTop=$("chatlog").scrollHeight}
+$("chatform").addEventListener("submit",async e=>{e.preventDefault();const m=$("message").value.trim();if(!m)return;$("message").value="";addMsg("You",m);$("send").disabled=true;try{const r=await api("/api/chat",{message:m});addMsg("SXB-AI",r.reply)}catch(err){addMsg("System",err.message)}finally{$("send").disabled=false}});
+async function action(btn,path,data){$(btn).disabled=true;try{await api(path,data)}catch(e){$("error").textContent=e.message}finally{setTimeout(()=>$(btn).disabled=false,1200)}}
+$("learn").onclick=()=>action("learn","/api/learn",{topic:$("topic").value,pages:Number($("pages").value)});
+$("train").onclick=()=>action("train","/api/train",{steps:Number($("steps").value)});
+$("start").onclick=()=>action("start","/api/worker/start");
+$("stop").onclick=()=>action("stop","/api/worker/stop");
+async function refresh(){try{const s=await (await fetch("/api/status",{cache:"no-store"})).json();$("connection").textContent="● Connected to Termux";$("checkpoint").textContent=s.checkpoint?"Ready":"Not trained";$("corpus").textContent=(s.corpus_bytes/1024).toFixed(1)+" KB";$("task").textContent=s.task+(s.busy?"…":"");$("worker").textContent="Background worker: "+(s.worker?"ON":"off")+" • round "+s.round;$("error").textContent=s.last_error||"";$("logs").textContent=s.logs.join("\n")||"No activity yet"}catch(e){$("connection").textContent="● Termux server offline"}}
+refresh();setInterval(refresh,2000);
+</script></body></html>
