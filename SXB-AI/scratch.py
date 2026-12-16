@@ -2,8 +2,15 @@
 """SXB-AI: tiny byte-level neural language model, random initialization only."""
 import argparse, json, random, time
 from pathlib import Path
-import requests
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 import numpy as np
+
+def api_get(params):
+    url = API + "?" + urlencode(params)
+    req = Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+    with urlopen(req, timeout=25) as response:
+        return json.loads(response.read().decode("utf-8"))
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
@@ -14,18 +21,14 @@ UA = "SXB-AI/0.2 (personal educational research project)"
 
 def collect(topic, pages=5):
     DATA.mkdir(exist_ok=True)
-    s = requests.Session()
-    s.headers["User-Agent"] = UA
-    r = s.get(API, params={"action":"query","list":"search","srsearch":topic,
-        "srlimit":pages,"format":"json"}, timeout=25)
-    r.raise_for_status()
-    ids = [x["pageid"] for x in r.json().get("query",{}).get("search",[])]
+    result = api_get({"action":"query","list":"search","srsearch":topic,
+        "srlimit":pages,"format":"json"})
+    ids = [x["pageid"] for x in result.get("query",{}).get("search",[])]
     if not ids:
         print("No Wikipedia results for:", topic); return 0
-    r = s.get(API, params={"action":"query","pageids":"|".join(map(str,ids)),
-        "prop":"extracts","explaintext":1,"exsectionformat":"plain","format":"json"}, timeout=25)
-    r.raise_for_status()
-    pages_data = r.json().get("query",{}).get("pages",{})
+    result = api_get({"action":"query","pageids":"|".join(map(str,ids)),
+        "prop":"extracts","explaintext":1,"exsectionformat":"plain","format":"json"})
+    pages_data = result.get("query",{}).get("pages",{})
     added = 0
     with CORPUS.open("a", encoding="utf-8") as f:
         for page in pages_data.values():
