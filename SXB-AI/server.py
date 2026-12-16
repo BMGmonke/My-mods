@@ -139,10 +139,7 @@ class Handler(BaseHTTPRequestHandler):
                     train_lock.release()
                 return self.send_json(200, {"reply": answer[len(prompt):].strip() or answer})
             if path == "/api/learn":
-                topic = str(data.get("topic", "")).strip()
-                pages = max(1, min(200, int(data.get("pages", 25))))
-                if not topic or len(topic) > 160:
-                    return self.send_json(400, {"error": "Enter a topic under 160 characters."})
+                count = max(1, min(1000, int(data.get("count", 1000))))
                 if state["busy"]:
                     return self.send_json(409, {"error": "A task is already running."})
                 run_task("random article research", lambda: scratch.collect_random(count))
