@@ -41,7 +41,7 @@ Do not expose the local inference server to the public internet.
 
 ## Background
 Install Termux:Boot from its official distribution. Copy boot/sxb-ai to ~/.termux/boot/sxb-ai and make it executable:
-    chmod +x ~/.termux/boot/sxb-ai
+    mkdir -p ~/.termux/boot && cp boot/sxb-ai ~/.termux/boot/sxb-ai && chmod +x ~/.termux/boot/sxb-ai
 
 The worker runs bounded cycles and sleeps between them. Android Doze and battery management can still suspend it. Use Wi-Fi and charging. Background execution is best-effort, not guaranteed.
 
