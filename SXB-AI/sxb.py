@@ -58,12 +58,12 @@ class SXB:
         return host
 
     def allowed(self,url,host):
-        p=urllib.parse.urlsplit(url); robots=urllib.parse.urlunsplit((p.scheme,host,"/robots.txt","",""))
+        p=urllib.parse.urlsplit(url); robots=urllib.parse.urlunsplit((p.scheme,p.netloc,"/robots.txt","",""))
         rp=urllib.robotparser.RobotFileParser(); rp.set_url(robots)
         try:
             x=self.s.get(robots,timeout=8,allow_redirects=False)
             if x.status_code==404: return True
-            if x.status_code>=400: return False
+            if x.status_code>=300: return False
             rp.parse(x.text.splitlines()); return rp.can_fetch(self.s.headers["User-Agent"],url)
         except requests.RequestException: return False
 
@@ -158,7 +158,7 @@ class SXB:
         chars=self.db.execute("SELECT COALESCE(SUM(LENGTH(body)),0) FROM pages").fetchone()[0]
         day=datetime.now(timezone.utc).date().isoformat(); row=self.db.execute("SELECT n FROM daily WHERE day=?",(day,)).fetchone()
         return {"assistant":"SXB-AI","indexed_pages":n,"stored_characters":chars,"pages_today":row["n"] if row else 0,
-                "daily_limit":self.c.get("max_pages_per_day",20),"search_configured":"YOUR-SEARXNG" not in self.c.get("search_url",""),
+                "daily_limit":self.c.get("max_pages_per_day",20),"search_configured":bool(self.c.get("search_url")) and "YOUR-SEARXNG" not in self.c.get("search_url",""),
                 "learning_mode":"persistent SQLite retrieval; no automatic weight updates"}
 
     def export(self):
