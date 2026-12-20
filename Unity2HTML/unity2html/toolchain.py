@@ -73,14 +73,24 @@ def _pick_asset(tool: str, release: dict, key: str) -> dict | None:
             return asset
     return None
 
+def find_executable(name: str) -> str | None:
+    key = name.lower().replace(".exe", "")
+    folder = CACHE / ("assetripper" if "asset" in key else "cpp2il" if "cpp2il" in key else key)
+    if not folder.exists():
+        return None
+    candidates = [p for p in folder.rglob("*") if p.is_file()
+                  and p.name.lower().startswith(key)
+                  and (os.name != "nt" or p.suffix.lower() == ".exe")]
+    if not candidates and os.name != "nt":
+        candidates = [p for p in folder.rglob("*") if p.is_file() and os.access(p, os.X_OK)]
+    return str(candidates[0]) if candidates else None
+
 def status() -> dict:
     key = platform_key()
     tools = {}
     for tool in CATALOG:
         path = CACHE / tool
-        executable = next((p for p in path.rglob("*") if p.is_file()
-                           and p.name.lower().startswith(tool)
-                           and (os.name != "nt" or p.suffix.lower() == ".exe")), None) if path.exists() else None
+        executable = find_executable(tool)
         tools[tool] = {
             "installed": executable is not None,
             "path": str(executable) if executable else None,
@@ -137,7 +147,12 @@ def install(tool: str) -> dict:
         destination = CACHE / tool
         temporary = CACHE / f".{tool}-unpack"
         shutil.rmtree(temporary, ignore_errors=True)
-        _safe_extract(archive, temporary)
+        if zipfile.is_zipfile(archive) or tarfile.is_tarfile(archive):
+            _safe_extract(archive, temporary)
+        else:
+            temporary.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(archive, temporary / archive.name)
+        archive_hash = hashlib.sha256(archive.read_bytes()).hexdigest()
         shutil.rmtree(destination, ignore_errors=True)
         temporary.rename(destination)
         shutil.rmtree(staging, ignore_errors=True)
@@ -149,7 +164,7 @@ def install(tool: str) -> dict:
                     pass
         return {"success": True, "tool": tool, "version": release.get("tag_name"),
                 "path": str(destination), "asset": asset["name"],
-                "sha256": hashlib.sha256(archive.read_bytes()).hexdigest() if archive.exists() else None,
+                "sha256": archive_hash,
                 "digest_verified": bool(digest)}
     except (OSError, ValueError, urllib.error.URLError, json.JSONDecodeError) as exc:
         return {"success": False, "tool": tool, "error": str(exc)}
