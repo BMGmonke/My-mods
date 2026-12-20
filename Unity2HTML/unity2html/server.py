@@ -148,7 +148,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         if encoding:
-            self.send_header("Content-Encoding", encoding)\n        self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Encoding", encoding)
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(data)
 
