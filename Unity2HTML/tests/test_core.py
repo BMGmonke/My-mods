@@ -6,7 +6,7 @@ from pathlib import Path
 from unity2html.apk import extract_apk
 from unity2html.assets import inventory
 from unity2html.detect import detect
-from unity2html.tools import recover_scripts
+from unity2html.tools import find_unity_project, recover_scripts
 
 
 class Unity2HTMLTests(unittest.TestCase):
@@ -32,6 +32,15 @@ class Unity2HTMLTests(unittest.TestCase):
             self.assertEqual(info["unity_version"], "2021.3.12f1")
             assets = inventory(output)
             self.assertTrue(any(path.endswith("icon.png") for path in assets["textures"]))
+
+    def test_finds_reconstructed_unity_project(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "assetripper-export"
+            project = root / "ExportedProject"
+            (project / "Assets").mkdir(parents=True)
+            (project / "ProjectSettings").mkdir()
+            self.assertEqual(find_unity_project(root), project.resolve())
+            self.assertIsNone(find_unity_project(Path(tmp) / "empty"))
 
     def test_rejects_non_apk_and_invalid_size_limit(self):
         with tempfile.TemporaryDirectory() as tmp:
