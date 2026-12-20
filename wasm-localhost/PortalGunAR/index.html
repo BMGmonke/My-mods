@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090d14">
+<title>Portal Gun AR</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main id="app">
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">◎</span><div><strong>PORTAL GUN AR</strong><small>WASM-LOCALHOST LAB · EXPERIMENT 001</small></div></div>
+    <div id="status" class="status"><i></i><span>STANDBY</span></div>
+  </header>
+  <section class="viewport" id="viewport">
+    <div class="reticle" id="reticle"><span></span></div>
+    <div class="center-message" id="message">
+      <div class="portal-icon">◉</div>
+      <h1>MAP YOUR SPACE.</h1>
+      <p>Scan your room, place two linked portals, then send a cube through.</p>
+      <button class="primary" id="enter">ENTER AR</button>
+      <button class="secondary" id="preview">OPEN DESKTOP PREVIEW</button>
+      <small class="compat" id="compat">Checking WebXR support…</small>
+    </div>
+    <div class="hud-readout"><span>ROOM POINTS <b id="point-count">0</b></span><span>DEPTH <b id="depth-state">WAITING</b></span></div>
+    <div class="crosshair">+</div>
+  </section>
+  <nav class="controls">
+    <div class="toolrow">
+      <button class="tool selected blue" id="select-blue"><span class="dot"></span> BLUE PORTAL</button>
+      <button class="tool orange" id="select-orange"><span class="dot"></span> ORANGE PORTAL</button>
+      <button class="tool fire" id="shoot">⌖ SHOOT</button>
+    </div>
+    <div class="toolrow secondary-row">
+      <button class="tool" id="spawn">＋ SPAWN CUBE</button>
+      <button class="tool" id="scan">▦ SCAN: ON</button>
+      <button class="tool" id="clear">CLEAR SCAN</button>
+      <button class="tool" id="exit">EXIT AR</button>
+    </div>
+  </nav>
+  <footer><span>WEBXR · HIT TEST · DEPTH SENSING</span><span id="hint">Aim at a wall or floor to place a portal.</span></footer>
+</main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
