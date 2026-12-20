@@ -2,7 +2,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.m
 
 const $ = id => document.getElementById(id);
 const ui = { viewport:$('viewport'), message:$('message'), status:$('status'), hint:$('hint'), points:$('point-count'), depth:$('depth-state') };
-const MAX_TRIANGLES = 42000;
+const MAX_TRIANGLES = 120000;
 const BUCKET = 0.35;
 let renderer, scene, camera, session, referenceSpace, hitSource, reticle;
 let scanEnabled = true, selectedPortal = 'blue', frameNumber = 0, previewMode = false;
@@ -63,7 +63,7 @@ function addTriangle(a,b,c){
   }
 }
 function addDepthMesh(frame,view){
-  if(!scanEnabled)return;
+  if(!scanEnabled || frameNumber%5!==0)return;
   let depth;
   try{depth=frame.getDepthInformation(view)}catch(_){return}
   if(!depth || typeof depth.getDepthInMeters!=='function')return;
@@ -101,7 +101,7 @@ function addDepthMesh(frame,view){
     const material=new THREE.MeshStandardMaterial({color:0x7297a8,roughness:1,metalness:0,side:THREE.DoubleSide,transparent:true,opacity:.58,wireframe:false});
     const mesh=new THREE.Mesh(geometry,material);mesh.frustumCulled=false;scene.add(mesh);scanMeshes.push(mesh);
     scanPointCount+=vertices.length/3;
-    while(scanMeshes.length>45){const old=scanMeshes.shift();scene.remove(old);old.geometry.dispose();old.material.dispose()}
+    while(scanMeshes.length>70){const old=scanMeshes.shift();scene.remove(old);old.geometry.dispose();old.material.dispose()}
     while(triangles.length>MAX_TRIANGLES){triangles.shift();rebuildBuckets()}
   }
   if(frameNumber%8===0)refreshHud();
