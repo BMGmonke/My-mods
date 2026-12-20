@@ -73,7 +73,7 @@ function shoot(){
 function spawnCube(){
   if(cube)scene.remove(cube);
   cube=new THREE.Mesh(new THREE.BoxGeometry(.18,.18,.18),new THREE.MeshStandardMaterial({color:0xd7e0e9,metalness:.15,roughness:.32}));
-  cube.position.copy(camera.position).add(new THREE.Vector3(0,0,-.8).applyQuaternion(camera.quaternion));
+  const activeCamera=renderer.xr.isPresenting?renderer.xr.getCamera(camera).cameras[0]:camera;activeCamera.getWorldPosition(tmpV);activeCamera.getWorldQuaternion(tmpQ);cube.position.copy(tmpV).add(new THREE.Vector3(0,0,-.8).applyQuaternion(tmpQ));
   cubeVelocity.set(0,0,0);scene.add(cube);lastCubePos=cube.position.clone();hint('Cube spawned. Drag it in preview, or tap it in AR to grab/release.');
 }
 function portalTransform(from,to){
