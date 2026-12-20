@@ -42,6 +42,24 @@ Jobs are written under `unity2html-work/` in the directory where the server is s
 python -m unity2html /path/to/game.apk -o converted-project
 ```
 
+## Import an installed Android app through Shizuku
+
+On Android with Shizuku running and its `rish` shell integration available:
+
+```bash
+python -m unity2html --installed-package com.innersloth.spacemafia -o amongus-analysis
+```
+
+Unity2HTML queries Package Manager for the base APK and every installed split, streams each APK through `rish`, extracts it into one combined analysis tree, and deletes the temporary APK copy before moving to the next split. Set a custom rish executable with `--rish /path/to/rish`.
+
+You can also analyze APKs already saved in one directory:
+
+```bash
+python -m unity2html ~/AmongUs-APK -o amongus-analysis
+```
+
+The directory must contain the base APK and its split APKs. They are merged in base-first order. This avoids needing a second permanent copy of the APK set, although extracted Unity assets still require disk space.
+
 ## Optional recovery stages
 
 The panel offers checkboxes for these stages. The same options are available on the command line.
