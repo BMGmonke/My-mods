@@ -54,3 +54,71 @@ def extract_apk(apk: Path, destination: Path, max_uncompressed_gb: float = 16) -
             extracted.append(posix.as_posix())
 
     return extracted
+
+def extract_apk_set(apks: list[Path], destination: Path, max_uncompressed_gb: float = 16) -> list[str]:
+    """Extract a base APK and its split APKs into one shared Unity data tree."""
+    if not apks:
+        raise ValueError("No APK files were supplied")
+    extracted: list[str] = []
+    for apk in apks:
+        print(f"  Reading {apk.name}…")
+        extracted.extend(extract_apk(apk, destination, max_uncompressed_gb))
+    return extracted
+
+
+def installed_apk_paths(package: str, rish: str | None = None) -> list[str]:
+    """Ask Android Package Manager for installed APK/split paths through Shizuku rish."""
+    import os
+    import shlex
+    import subprocess
+
+    candidates = [rish, os.path.expanduser("~/rish"), "rish"]
+    executable = next((str(Path(item).expanduser()) for item in candidates
+                       if item and (Path(item).expanduser().is_file() or shutil.which(item))), None)
+    if not executable:
+        raise ValueError("Shizuku rish was not found. Set --rish /path/to/rish or install ~/rish.")
+    command = [executable, "-c", f"pm path {shlex.quote(package)}"]
+    result = subprocess.run(command, text=True, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, check=False)
+    if result.returncode:
+        raise ValueError("Shizuku could not query Package Manager: " + result.stderr.strip())
+    paths = [line.strip()[8:] for line in result.stdout.splitlines()
+             if line.strip().startswith("package:")]
+    if not paths:
+        raise ValueError(f"No installed APK paths found for package {package!r}")
+    return paths
+
+
+def extract_installed_package(package: str, destination: Path,
+                              max_uncompressed_gb: float = 16,
+                              rish: str | None = None) -> list[str]:
+    """Stream each installed APK through Shizuku, extract it, then discard its temporary copy."""
+    import os
+    import shlex
+    import subprocess
+    import tempfile
+
+    paths = installed_apk_paths(package, rish)
+    destination.mkdir(parents=True, exist_ok=True)
+    extracted: list[str] = []
+    for index, source in enumerate(paths):
+        name = Path(source).name or f"split-{index}.apk"
+        print(f"  Streaming {name} from installed app…")
+        fd, temp_name = tempfile.mkstemp(prefix=".unity2html-", suffix=".apk",
+                                         dir=str(destination.parent))
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                proc = subprocess.run([str(Path(rish or Path.home() / "rish").expanduser()),
+                                       "-c", f"cat {shlex.quote(source)}"],
+                                      stdout=stream, stderr=subprocess.PIPE, check=False)
+                if proc.returncode:
+                    raise ValueError(f"Shizuku could not read {source}: "
+                                     + proc.stderr.decode("utf-8", "replace").strip())
+            extracted.extend(extract_apk(Path(temp_name), destination, max_uncompressed_gb))
+        finally:
+            try:
+                os.unlink(temp_name)
+            except FileNotFoundError:
+                pass
+    return extracted
+
