@@ -39,7 +39,9 @@ def run_job(job_id: str, apk: Path, output: Path, options: list[str]) -> None:
         with LOCK:
             JOBS[job_id]["status"] = "complete" if code == 0 else "failed"
             JOBS[job_id]["returncode"] = code
-            JOBS[job_id]["result_url"] = f"/jobs/{job_id}/web/"\n            if (output / "webgl-build" / "index.html").is_file():\n                JOBS[job_id]["webgl_url"] = f"/jobs/{job_id}/webgl-build/"
+            JOBS[job_id]["result_url"] = f"/jobs/{job_id}/web/"
+            if (output / "webgl-build" / "index.html").is_file():
+                JOBS[job_id]["webgl_url"] = f"/jobs/{job_id}/webgl-build/"
     except Exception as exc:
         with LOCK:
             JOBS[job_id]["status"] = "failed"
