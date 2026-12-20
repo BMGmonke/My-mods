@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from . import __version__
-from .apk import extract_apk, sha256
+from .apk import extract_apk, extract_apk_set, extract_installed_package, sha256
 from .assets import inventory
 from .detect import detect
 from .export import write_html_project
@@ -17,7 +17,9 @@ def main() -> int:
         prog="unity2html",
         description="Inspect a Unity APK and orchestrate asset/script recovery.",
     )
-    parser.add_argument("apk", help="Input APK path")
+    parser.add_argument("apk", nargs="?", help="Input APK path or directory containing base.apk and split APKs")
+    parser.add_argument("--installed-package", help="Import an installed Android app through Shizuku (e.g. com.innersloth.spacemafia)")
+    parser.add_argument("--rish", default=None, help="Path to Shizuku rish (defaults to ~/rish or PATH)")
     parser.add_argument("-o", "--output", default="unity2html-output")
     parser.add_argument("--max-uncompressed-gb", type=float, default=16)
     parser.add_argument("--assetripper", default="AssetRipper",
@@ -37,16 +39,33 @@ def main() -> int:
     parser.add_argument("--unity-editor", default=None, help="Unity Editor executable/path")
     args = parser.parse_args()
 
-    apk = Path(args.apk).expanduser().resolve()
+    if bool(args.apk) == bool(args.installed_package):
+        parser.error("Supply either an APK path/directory OR --installed-package, not both.")
+    apk = Path(args.apk).expanduser().resolve() if args.apk else None
     output = Path(args.output).expanduser().resolve()
-    if not apk.is_file():
-        parser.error(f"APK not found: {apk}")
+    if apk and not apk.exists():
+        parser.error(f"APK input not found: {apk}")
 
     extracted = output / "apk"
     print(f"Unity2HTML {__version__}")
     print("[1/6] Extracting APK safely…")
     try:
-        extract_apk(apk, extracted, args.max_uncompressed_gb)
+        if args.installed_package:
+            source_names = extract_installed_package(
+                args.installed_package, extracted, args.max_uncompressed_gb, args.rish)
+            input_name = args.installed_package
+            input_hash = None
+        elif apk.is_dir():
+            apk_files = sorted(apk.glob("*.apk"), key=lambda item: (item.name != "base.apk", item.name))
+            if not apk_files:
+                parser.error(f"No .apk files found in directory: {apk}")
+            source_names = extract_apk_set(apk_files, extracted, args.max_uncompressed_gb)
+            input_name = apk.name
+            input_hash = None
+        else:
+            source_names = extract_apk_set([apk], extracted, args.max_uncompressed_gb)
+            input_name = apk.name
+            input_hash = sha256(apk)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
 
@@ -72,7 +91,11 @@ def main() -> int:
             il2cpp_recovery = {"skipped": True, "reason": "Input was not detected as an IL2CPP build."}
         else:
             print("[5/6] Reconstructing IL2CPP assemblies with Cpp2IL…")
-            il2cpp_recovery = recover_il2cpp(apk, output / "recovered" / "cpp2il", args.cpp2il)
+            if apk and apk.is_file():
+                il2cpp_recovery = recover_il2cpp(apk, output / "recovered" / "cpp2il", args.cpp2il)
+            else:
+                il2cpp_recovery = {"skipped": True,
+                    "reason": "Multi-APK/Shizuku input was combined for analysis. Cpp2IL direct APK mode requires a single APK; use the extracted metadata and native libraries with a compatible manual Cpp2IL workflow."}
 
     asset_export = None
     if args.export_unity_project or args.build_webgl:
@@ -88,8 +111,8 @@ def main() -> int:
         print("[WebGL] " + ("Build succeeded." if webgl_build.get("success") else webgl_build.get("error", "Build failed.")))
 
     report = {
-        "tool": "Unity2HTML", "version": __version__, "input_apk": apk.name,
-        "apk_sha256": sha256(apk), "detection": detected, "assets": assets,
+        "tool": "Unity2HTML", "version": __version__, "input_apk": input_name,
+        "source_files": source_names, "apk_sha256": input_hash, "detection": detected, "assets": assets,
         "script_recovery": scripts, "mono_decompilation": decompilation,
         "il2cpp_recovery": il2cpp_recovery, "assetripper_export": asset_export, "webgl_build": webgl_build,
         "conversion": {
