@@ -131,11 +131,24 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": "File not found"}, 404)
             return
         data = path.read_bytes()
-        filename = path.name\n        encoding = None\n        if filename.endswith(".br"):\n            filename, encoding = filename[:-3], "br"\n        elif filename.endswith(".gz"):\n            filename, encoding = filename[:-3], "gzip"\n        content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"\n        if filename.endswith(".wasm"):\n            content_type = "application/wasm"\n        elif filename.endswith(".data"):\n            content_type = "application/octet-stream"\n        elif filename.endswith(".js"):\n            content_type = "application/javascript"
+        filename = path.name
+        encoding = None
+        if filename.endswith(".br"):
+            filename, encoding = filename[:-3], "br"
+        elif filename.endswith(".gz"):
+            filename, encoding = filename[:-3], "gzip"
+        content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+        if filename.endswith(".wasm"):
+            content_type = "application/wasm"
+        elif filename.endswith(".data"):
+            content_type = "application/octet-stream"
+        elif filename.endswith(".js"):
+            content_type = "application/javascript"
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
-        if encoding:\n            self.send_header("Content-Encoding", encoding)\n        self.send_header("X-Content-Type-Options", "nosniff")
+        if encoding:
+            self.send_header("Content-Encoding", encoding)\n        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(data)
 
