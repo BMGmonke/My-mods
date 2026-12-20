@@ -111,3 +111,106 @@ def export_unity_project(input_dir: Path, output_dir: Path, executable: str = "A
     result = run_tool(command, timeout=7200)
     result["command"], result["output_dir"] = command, str(output_dir)
     return result
+
+
+
+def find_unity_project(root: Path) -> Path | None:
+    """Find an AssetRipper-exported Unity project by Assets and ProjectSettings."""
+    candidates = [root]
+    candidates.extend(path.parent for path in root.rglob("Assets") if path.is_dir())
+    for candidate in candidates:
+        if (candidate / "Assets").is_dir() and (candidate / "ProjectSettings").is_dir():
+            return candidate.resolve()
+    return None
+
+
+WEBGL_BUILDER = r'''using System;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.Build.Reporting;
+using UnityEngine;
+
+public static class Unity2HTMLWebGLBuilder
+{
+    public static void Build()
+    {
+        string output = Environment.GetEnvironmentVariable("UNITY2HTML_WEBGL_OUTPUT");
+        if (String.IsNullOrEmpty(output))
+            throw new Exception("UNITY2HTML_WEBGL_OUTPUT was not set.");
+
+        string[] scenes = EditorBuildSettings.scenes
+            .Where(scene => scene.enabled && File.Exists(scene.path))
+            .Select(scene => scene.path).ToArray();
+
+        if (scenes.Length == 0)
+        {
+            scenes = AssetDatabase.FindAssets("t:Scene")
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Where(path => path.EndsWith(".unity", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(path => path).ToArray();
+            if (scenes.Length == 0)
+                throw new Exception("No Unity scenes were exported. Cannot build a playable WebGL player.");
+            EditorBuildSettings.scenes = scenes
+                .Select(path => new EditorBuildSettingsScene(path, true)).ToArray();
+        }
+
+        Directory.CreateDirectory(output);
+        var options = new BuildPlayerOptions {
+            scenes = scenes,
+            locationPathName = Path.Combine(output, "index.html"),
+            target = BuildTarget.WebGL,
+            options = BuildOptions.None
+        };
+        BuildReport report = BuildPipeline.BuildPlayer(options);
+        if (report.summary.result != BuildResult.Succeeded)
+            throw new Exception("WebGL build result: " + report.summary.result +
+                " (errors: " + report.summary.totalErrors + ")");
+        Debug.Log("UNITY2HTML_WEBGL_SUCCESS:" + report.summary.totalSize);
+    }
+}
+'''
+
+
+def build_webgl(project_root: Path, output: Path, editor: str = "Unity") -> dict:
+    """Build an exported Unity project using Unity Editor and its WebGL module."""
+    import os
+    project = find_unity_project(project_root)
+    if project is None:
+        return {"success": False, "available": False,
+                "error": "No reconstructed Unity project found (expected Assets/ and ProjectSettings/). "
+                         "AssetRipper must successfully export a project first."}
+    tool = available(editor)
+    if not tool:
+        return {"success": False, "available": False, "project": str(project),
+                "error": f"Unity Editor executable not found: {editor}. Install Unity Editor with WebGL Build Support."}
+    output = output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    editor_dir = project / "Assets" / "Editor"
+    editor_dir.mkdir(parents=True, exist_ok=True)
+    (editor_dir / "Unity2HTMLWebGLBuilder.cs").write_text(WEBGL_BUILDER, encoding="utf-8")
+    log_file = output.parent / "unity-webgl-build.log"
+    command = [tool, "-batchmode", "-nographics", "-quit",
+               "-projectPath", str(project), "-executeMethod", "Unity2HTMLWebGLBuilder.Build",
+               "-logFile", str(log_file)]
+    env = os.environ.copy()
+    env["UNITY2HTML_WEBGL_OUTPUT"] = str(output)
+    try:
+        proc = subprocess.run(command, cwd=project, env=env, text=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              check=False, timeout=4 * 60 * 60)
+        log = proc.stdout[-20000:]
+        if log_file.is_file():
+            log += "\n" + log_file.read_text(encoding="utf-8", errors="replace")[-30000:]
+        success = proc.returncode == 0 and (output / "index.html").is_file()
+        return {"success": success, "available": True, "returncode": proc.returncode,
+                "project": str(project), "output_dir": str(output),
+                "preview_ready": success, "command": command, "log": log[-40000:],
+                "error": None if success else
+                    "Unity did not produce webgl-build/index.html. Check the log for missing modules, "
+                    "license problems, unsupported assets, or project compile errors."}
+    except subprocess.TimeoutExpired:
+        return {"success": False, "available": True, "project": str(project),
+                "output_dir": str(output), "error": "Unity WebGL build timed out after four hours."}
+    except OSError as exc:
+        return {"success": False, "available": True, "project": str(project), "error": str(exc)}
