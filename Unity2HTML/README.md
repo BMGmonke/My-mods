@@ -9,76 +9,67 @@ Unity2HTML is an APK-only Unity inspection and recovery workspace. It extracts A
 - Python 3.10+
 - No third-party Python dependencies for the core pipeline
 - Optional: ILSpy `ilspycmd` for Mono assembly decompilation
+- Optional: Cpp2IL for IL2CPP DLL/IL recovery
 - Optional: an AssetRipper CLI distribution supporting `--cli --input --output --mode`
 
 ## Run
-
-From this directory:
 
 ```bash
 python -m unity2html /path/to/game.apk -o converted-project
 ```
 
-Or install the package:
-
-```bash
-python -m pip install .
-unity2html /path/to/game.apk -o converted-project
-```
+Or install the package with `python -m pip install .`, then run `unity2html /path/to/game.apk -o converted-project`.
 
 ## Optional recovery stages
 
-### Mono: collect assemblies and decompile
+### Mono decompilation
 
 ```bash
 unity2html game.apk -o output --decompile-mono
 ```
 
-This calls `ilspycmd -p -o <output-dir> <assembly.dll>` for each collected managed assembly. Install ILSpy's .NET tool first and ensure `ilspycmd` is on PATH. You can specify a custom executable:
+This calls `ilspycmd -p -o <output-dir> <assembly.dll>` for each collected managed assembly. Install ILSpy's .NET tool first and ensure `ilspycmd` is on PATH. Set a custom executable with `--ilspycmd /path/to/ilspycmd`.
+
+Decompilation is approximate: names, comments, original project layout, and some source-level constructs may not be recoverable. This applies to Mono/.NET assemblies, not IL2CPP native code.
+
+### IL2CPP reconstruction
 
 ```bash
-unity2html game.apk -o output --decompile-mono --ilspycmd /path/to/ilspycmd
+unity2html game.apk -o output --recover-il2cpp
 ```
 
-Decompilation is approximate: names, comments, original project layout, and some source-level constructs may not be recoverable. This option applies to Mono/.NET assemblies, not IL2CPP native code.
+This invokes Cpp2IL with the APK path and its current DLL/IL recovery output format. Set the executable with `--cpp2il /path/to/Cpp2IL`. Cpp2IL's CLI and output formats vary by release; if the selected output format is unavailable, inspect that build's `--list-output-formats` and `--help`. Direct APK support depends on the Cpp2IL version and package format.
 
-### Unity assets: AssetRipper
+Recovered assemblies are reconstructed outputs, not the original Unity source project. Method bodies and names may be incomplete or approximate.
+
+### Unity asset export
 
 ```bash
 unity2html game.apk -o output --export-unity-project
 ```
 
-This invokes an AssetRipper CLI build with the documented `--cli --input <path> --output <path> --mode Unity` interface. Some AssetRipper distributions/releases expose different interfaces; check that build's help first. Specify its executable path with `--assetripper /path/to/AssetRipper`.
+This invokes an AssetRipper CLI build supporting `--cli --input <path> --output <path> --mode Unity`. AssetRipper distributions/releases can expose different interfaces; check the installed build's help first. Set its executable with `--assetripper /path/to/AssetRipper`.
 
-The exporter receives the extracted APK directory and writes to `output/assetripper-export`. Export may fail for unsupported Unity versions, incomplete APK data, or incompatible tool builds; the result and captured output are recorded in `report.json`.
+The exporter receives the extracted APK directory and writes to `output/assetripper-export`. Export may fail for unsupported Unity versions, incomplete APK data, or incompatible tool builds; captured output is recorded in `report.json`.
 
-### Combine both
+### Combine stages
 
 ```bash
 unity2html game.apk -o output --decompile-mono --export-unity-project
+unity2html game.apk -o output --recover-il2cpp --export-unity-project
 ```
 
-IL2CPP builds are detected and their metadata/native binary inputs are inventoried. Unity2HTML does not currently run an IL2CPP decompiler automatically because compatible tool versions and invocation requirements vary by target build.
+Choose the script-recovery option matching the detected backend.
 
 ## Output layout
 
 - `apk/`: extracted APK contents
-- `recovered/scripts/`: copied Mono assemblies or IL2CPP analysis inputs
-- `recovered/csharp/`: ILSpy project output when Mono decompilation is enabled
-- `assetripper-export/`: reconstructed Unity project when AssetRipper export is enabled
+- `recovered/scripts/`: copied Mono assemblies or IL2CPP metadata/native inputs
+- `recovered/csharp/`: ILSpy project output
+- `recovered/cpp2il/`: Cpp2IL output
+- `assetripper-export/`: reconstructed Unity project
 - `report.json`: detection, inventory, and external-tool results
 - `web/index.html`: browser-viewable report
-
-## Current capabilities
-
-- APK/ZIP validation, CRC checking, path traversal protection, and configurable uncompressed-size limit
-- Unity version detection where version strings are present in known data files
-- Mono / IL2CPP layout heuristics
-- Loose texture, audio, model, animation, shader, and serialized-file inventory
-- Managed DLL collection and optional ILSpy decompilation
-- Optional AssetRipper Unity-project export
-- IL2CPP metadata and native-library inventory
-- JSON and HTML report generation
 
 ## Tests
 
