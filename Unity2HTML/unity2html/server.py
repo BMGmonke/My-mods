@@ -12,6 +12,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
+from . import toolchain
+
 ROOT = Path.cwd()
 WORK = Path(os.environ.get("UNITY2HTML_WORKDIR", ROOT / "unity2html-work")).resolve()
 INBOX = WORK / "inbox"
@@ -62,6 +64,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
+        if parsed.path == "/api/toolchain":
+            return self._json(toolchain.status())
         if parsed.path == "/api/jobs":
             with LOCK:
                 jobs = list(JOBS.values())
@@ -79,6 +83,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
+        if parsed.path == "/api/toolchain/install":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 4096:
+                    return self._json({"error": "Invalid request body"}, 400)
+                payload = json.loads(self.rfile.read(length))
+                result = toolchain.install(str(payload.get("tool", "")))
+                return self._json(result, 200 if result.get("success") else 400)
+            except (ValueError, json.JSONDecodeError) as exc:
+                return self._json({"error": str(exc)}, 400)
         if parsed.path != "/api/import":
             return self._json({"error": "Not found"}, 404)
         try:
