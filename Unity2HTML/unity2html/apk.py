@@ -99,6 +99,10 @@ def extract_installed_package(package: str, destination: Path,
     import tempfile
 
     paths = installed_apk_paths(package, rish)
+    rish_exec = rish or (str(Path.home() / "rish") if (Path.home() / "rish").is_file()
+                         else shutil.which("rish"))
+    if not rish_exec:
+        raise ValueError("Shizuku rish executable is unavailable.")
     destination.mkdir(parents=True, exist_ok=True)
     extracted: list[str] = []
     for index, source in enumerate(paths):
@@ -108,7 +112,7 @@ def extract_installed_package(package: str, destination: Path,
                                          dir=str(destination.parent))
         try:
             with os.fdopen(fd, "wb") as stream:
-                proc = subprocess.run([str(Path(rish or Path.home() / "rish").expanduser()),
+                proc = subprocess.run([str(Path(rish_exec).expanduser()),
                                        "-c", f"cat {shlex.quote(source)}"],
                                       stdout=stream, stderr=subprocess.PIPE, check=False)
                 if proc.returncode:
