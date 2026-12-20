@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Unity2HTML Local Panel</title>
+<style>
+:root{color-scheme:dark;font:15px system-ui,sans-serif;background:#0d121b;color:#e9eef7}
+*{box-sizing:border-box}body{margin:0}header{padding:22px max(18px,calc((100% - 960px)/2));background:#172337;border-bottom:1px solid #33435c}
+h1{margin:0;font-size:25px}header p{margin:5px 0 0;color:#a9b9d0}main{max-width:960px;margin:auto;padding:22px}
+.panel{background:#172131;border:1px solid #34445c;border-radius:14px;padding:18px;margin:16px 0}
+.drop{display:block;border:2px dashed #506681;border-radius:12px;padding:30px 16px;text-align:center;cursor:pointer;background:#111a28}
+.drop input{display:none}.drop strong{display:block;font-size:18px;margin-bottom:5px}.muted{color:#a6b5ca;font-size:13px}
+.options{display:flex;flex-wrap:wrap;gap:14px;margin:16px 0}.options label{display:flex;gap:7px;align-items:center}
+button{background:#79adff;color:#07111f;border:0;border-radius:9px;padding:12px 18px;font-weight:700;font-size:15px;cursor:pointer}
+button:disabled{opacity:.45;cursor:wait}.job{border-top:1px solid #33445b;padding:14px 0}.job:first-child{border:0}
+.jobtop{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.status{color:#a9caff;font-weight:700}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0a1019;border-radius:9px;padding:12px;max-height:260px;overflow:auto;font-size:12px}
+a{color:#9ec6ff}progress{width:100%;height:12px;margin:12px 0}#message{margin-left:10px;color:#b8c9df}
+</style></head>
+<body>
+<header><h1>Unity2HTML</h1><p>Local APK import and recovery panel · localhost only</p></header>
+<main>
+<section class="panel">
+<h2>Import Unity APK</h2>
+<label class="drop" for="apk"><strong>Choose an APK</strong><span class="muted" id="filename">Tap here to select a .apk file</span><input id="apk" type="file" accept=".apk,application/vnd.android.package-archive"></label>
+<div class="options">
+<label><input id="mono" type="checkbox"> Decompile Mono (ILSpy)</label>
+<label><input id="il2cpp" type="checkbox"> Recover IL2CPP (Cpp2IL)</label>
+<label><input id="assets" type="checkbox" checked> Export Unity project (AssetRipper)</label>
+</div>
+<button id="import" disabled>Import and analyze APK</button><span id="message"></span>
+<progress id="progress" max="100" value="0" hidden></progress>
+<p class="muted">APK is uploaded to this device's local server. Large uploads may take a while. External tools must already be installed and available on PATH.</p>
+</section>
+<section class="panel"><h2>Imports and jobs</h2><div id="jobs" class="muted">No imports yet.</div></section>
+</main>
+<script>
+const fileInput=document.querySelector('#apk'),button=document.querySelector('#import');
+let selected=null;
+fileInput.addEventListener('change',()=>{selected=fileInput.files[0]||null;document.querySelector('#filename').textContent=selected?selected.name+' · '+(selected.size/1024/1024).toFixed(1)+' MB':'Tap here to select a .apk file';button.disabled=!selected||!selected.name.toLowerCase().endsWith('.apk')});
+button.addEventListener('click',async()=>{
+ if(!selected)return;
+ button.disabled=true;const msg=document.querySelector('#message'),progress=document.querySelector('#progress');
+ progress.hidden=false;progress.value=0;msg.textContent='Uploading…';
+ const flags=[];if(document.querySelector('#mono').checked)flags.push('decompile_mono=1');if(document.querySelector('#il2cpp').checked)flags.push('recover_il2cpp=1');if(document.querySelector('#assets').checked)flags.push('export_unity_project=1');
+ try{
+  const xhr=new XMLHttpRequest();const query=flags.length?'?'+flags.join('&'):'';
+  const result=await new Promise((resolve,reject)=>{
+   xhr.open('POST','/api/import'+query);xhr.setRequestHeader('Content-Type','application/vnd.android.package-archive');xhr.setRequestHeader('X-Filename',encodeURIComponent(selected.name));
+   xhr.upload.onprogress=e=>{if(e.lengthComputable)progress.value=Math.round(e.loaded/e.total*100)};
+   xhr.onload=()=>{let data;try{data=JSON.parse(xhr.responseText)}catch{reject(Error('Invalid server response'));return}if(xhr.status>=200&&xhr.status<300)resolve(data);else reject(Error(data.error||'Upload failed'))};
+   xhr.onerror=()=>reject(Error('Network error while uploading'));xhr.send(selected);
+  });
+  msg.textContent='Import started!';selected=null;fileInput.value='';document.querySelector('#filename').textContent='Tap here to select another APK';progress.value=100;await refresh();
+ }catch(e){msg.textContent=e.message;button.disabled=false}
+});
+async function refresh(){
+ try{
+  const data=await(await fetch('/api/jobs')).json();const root=document.querySelector('#jobs');root.replaceChildren();
+  if(!data.jobs.length){root.textContent='No imports yet.';return}
+  for(const job of data.jobs.slice().reverse()){
+   const item=document.createElement('article');item.className='job';
+   const top=document.createElement('div');top.className='jobtop';
+   const name=document.createElement('strong');name.textContent=job.filename;
+   const status=document.createElement('span');status.className='status';status.textContent=job.status;
+   top.append(name,status);item.append(top);
+   const log=document.createElement('pre');log.textContent=job.log||'';item.append(log);
+   if(job.result_url&&job.status==='complete'){const link=document.createElement('a');link.href=job.result_url;link.textContent='Open asset gallery and report';item.append(link)}
+   root.append(item);
+  }
+ }catch{}
+}
+setInterval(refresh,2000);refresh();
+</script></body></html>
