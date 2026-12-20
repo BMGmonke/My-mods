@@ -1,57 +1,114 @@
 from __future__ import annotations
-import argparse, json
+
+import argparse
+import json
 from pathlib import Path
+
 from . import __version__
 from .apk import extract_apk, sha256
-from .detect import detect
 from .assets import inventory
-from .tools import recover_scripts
+from .detect import detect
 from .export import write_html_project
+from .tools import decompile_mono, export_unity_project, recover_scripts
+
 
 def main() -> int:
-    parser = argparse.ArgumentParser(prog="unity2html", description="Inspect and recover contents from a Unity APK.")
+    parser = argparse.ArgumentParser(
+        prog="unity2html",
+        description="Inspect a Unity APK and orchestrate asset/script recovery.",
+    )
     parser.add_argument("apk", help="Input APK path")
-    parser.add_argument("-o","--output",default="unity2html-output")
-    parser.add_argument("--analyze-only",action="store_true",help="Inspect without extracting the full APK")
-    parser.add_argument("--max-uncompressed-gb",type=float,default=16)
-    args=parser.parse_args()
-    apk=Path(args.apk).expanduser().resolve()
-    output=Path(args.output).expanduser().resolve()
+    parser.add_argument("-o", "--output", default="unity2html-output")
+    parser.add_argument("--max-uncompressed-gb", type=float, default=16)
+    parser.add_argument(
+        "--assetripper", default="AssetRipper",
+        help="AssetRipper executable name or path (CLI build supporting --cli -i -o)",
+    )
+    parser.add_argument(
+        "--export-unity-project", action="store_true",
+        help="Run AssetRipper to export a reconstructed Unity project",
+    )
+    parser.add_argument(
+        "--decompile-mono", action="store_true",
+        help="Run ilspycmd on recovered Mono assemblies (requires ilspycmd)",
+    )
+    parser.add_argument(
+        "--ilspycmd", default="ilspycmd",
+        help="ilspycmd executable name or path",
+    )
+    args = parser.parse_args()
+
+    apk = Path(args.apk).expanduser().resolve()
+    output = Path(args.output).expanduser().resolve()
     if not apk.is_file():
         parser.error(f"APK not found: {apk}")
-    extracted=output/"apk"
+
+    extracted = output / "apk"
     print(f"Unity2HTML {__version__}")
-    print("[1/5] Extracting APK safely…")
-    if args.analyze_only:
-        import zipfile
-        if not zipfile.is_zipfile(apk): parser.error("Invalid APK archive")
-        with zipfile.ZipFile(apk) as z:
-            names=[i.filename for i in z.infolist() if not i.is_dir()]
-        # APK analysis requires file contents for reliable backend detection.
-        parser.error("--analyze-only is not yet supported; run without this flag.")
+    print("[1/6] Extracting APK safely…")
     try:
-        extract_apk(apk,extracted,args.max_uncompressed_gb)
-    except (ValueError,OSError) as exc:
+        extract_apk(apk, extracted, args.max_uncompressed_gb)
+    except (ValueError, OSError) as exc:
         parser.error(str(exc))
-    print("[2/5] Detecting Unity version and scripting backend…")
-    detected=detect(extracted)
-    print("[3/5] Inventorying recoverable assets…")
-    assets=inventory(extracted)
-    print("[4/5] Collecting script recovery inputs…")
-    scripts=recover_scripts(extracted,output/"recovered"/"scripts",detected["backend"])
-    report={"tool":"Unity2HTML","version":__version__,"input_apk":apk.name,
-            "apk_sha256":sha256(apk),"detection":detected,"assets":assets,
-            "script_recovery":scripts,
-            "conversion":{"status":"recovery-scaffold","playable_html5":False,
-            "reason":"A generic APK cannot be faithfully converted into a browser game without decoding Unity serialization and reconstructing engine/game-specific behavior."}}
-    output.mkdir(parents=True,exist_ok=True)
-    (output/"report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
-    write_html_project(output,report)
-    print("[5/5] Complete")
+
+    print("[2/6] Detecting Unity version and scripting backend…")
+    detected = detect(extracted)
+    print("[3/6] Inventorying recoverable assets…")
+    assets = inventory(extracted)
+    print("[4/6] Collecting script recovery inputs…")
+    scripts = recover_scripts(extracted, output / "recovered" / "scripts", detected["backend"])
+
+    decompilation = None
+    if args.decompile_mono:
+        if detected["backend"] != "Mono":
+            decompilation = {"skipped": True, "reason": "Input was not detected as a Mono build."}
+        else:
+            print("[5/6] Decompiling Mono assemblies with ILSpy…")
+            decompilation = decompile_mono(
+                scripts.get("assemblies_copied", []),
+                output / "recovered" / "csharp",
+                args.ilspycmd,
+            )
+
+    asset_export = None
+    if args.export_unity_project:
+        print("[6/6] Exporting reconstructed Unity project with AssetRipper…")
+        asset_export = export_unity_project(
+            extracted, output / "assetripper-export", args.assetripper
+        )
+
+    report = {
+        "tool": "Unity2HTML",
+        "version": __version__,
+        "input_apk": apk.name,
+        "apk_sha256": sha256(apk),
+        "detection": detected,
+        "assets": assets,
+        "script_recovery": scripts,
+        "mono_decompilation": decompilation,
+        "assetripper_export": asset_export,
+        "conversion": {
+            "status": "recovery-workspace",
+            "playable_html5": False,
+            "reason": (
+                "Asset export and code recovery are not equivalent to a browser port. "
+                "Gameplay, physics, input, rendering, shaders, and platform services still "
+                "need game-specific WebGL/WebAssembly reconstruction."
+            ),
+        },
+    }
+
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    write_html_project(output, report)
+
+    print("Complete.")
     print(f"Unity version: {detected['unity_version'] or 'unknown'}")
     print(f"Backend: {detected['backend']}")
-    print(f"Report: {output/'report.json'}")
-    print(f"HTML report: {output/'web'/'index.html'}")
+    print(f"Report: {output / 'report.json'}")
+    print(f"HTML report: {output / 'web' / 'index.html'}")
     return 0
-if __name__=="__main__":
+
+
+if __name__ == "__main__":
     raise SystemExit(main())
