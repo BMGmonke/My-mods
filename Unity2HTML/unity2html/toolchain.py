@@ -40,6 +40,8 @@ CATALOG = {
 
 def platform_key() -> str:
     system = platform.system().lower()
+    if getattr(__import__("sys"), "getandroidapilevel", None) or os.environ.get("PREFIX", "").startswith("/data/data/com.termux"):
+        system = "android"
     machine = platform.machine().lower()
     arch = "arm64" if machine in {"aarch64", "arm64"} else "x64" if machine in {"x86_64", "amd64"} else machine
     if system == "darwin":
