@@ -29,6 +29,7 @@ function initScene(){
 function resize(){if(!renderer)return;const w=viewport.clientWidth,h=viewport.clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix()}
 function keyFor(v){return Math.floor(v.x/CELL)+','+Math.floor(v.y/CELL)+','+Math.floor(v.z/CELL)}
 function addDepthSamples(frame,view){
+  if(!scanOn)return;
   let info;try{info=frame.getDepthInformation(view)}catch(e){return}
   if(!info||!info.getDepthInMeters)return;
   depthAvailable=true;$('depth-state').textContent='ACTIVE';
@@ -86,7 +87,7 @@ function checkPortalCrossing(oldPos,newPos){
   for(const [src,dst] of [[a,b],[b,a]]){
     const d0=signedDistance(src,oldPos),d1=signedDistance(src,newPos);
     if(d0>0&&d1<=0&&insidePortal(src,newPos)){
-      const m=portalTransform(src,dst);newPos.applyMatrix4(m);cubeVelocity.transformDirection(m).multiplyScalar(cubeVelocity.length());cubeVelocity.applyQuaternion(tmpQ.setFromRotationMatrix(m));
+      const m=portalTransform(src,dst);newPos.applyMatrix4(m);cubeVelocity.applyQuaternion(tmpQ.setFromRotationMatrix(m));
       newPos.add(dst.getWorldDirection(tmpV).multiplyScalar(.12));break;
     }
   }
@@ -122,17 +123,17 @@ function updatePortalViews(xrCamera){
 function render(_,frame){
   const dt=Math.min(.04,renderer.info.render.frame?1/60:1/60);frameNo++;
   if(frame&&session){
-    const pose=frame.getViewerPose(session.renderState?session.referenceSpace:referenceSpace);
+    const pose=frame.getViewerPose(referenceSpace);
     if(pose){
       const view=pose.views[0];addDepthSamples(frame,view);
       if(hitSource){const hits=frame.getHitTestResults(hitSource);if(hits.length){const hit=hits[0].getPose(referenceSpace);reticle.visible=true;reticle.matrix.fromArray(hit.transform.matrix)}else reticle.visible=false}
     }
   }
-  if(cube&&!cubeHeld)updateCube(dt);
+  if(cubeHeld&&heldInput&&frame){const hp=frame.getPose(heldInput.targetRaySpace,referenceSpace);if(hp){const hm=new THREE.Matrix4().fromArray(hp.transform.matrix);const hpos=new THREE.Vector3().setFromMatrixPosition(hm);const hdir=new THREE.Vector3(0,0,-1).applyMatrix4(hm).sub(hpos).normalize();cube.position.copy(hpos).addScaledVector(hdir,.42);cubeVelocity.set(0,0,0)}}\n  if(cube&&!cubeHeld)updateCube(dt);
   const xrCam=renderer.xr.getCamera(camera);if(portals.blue&&portals.orange&&xrCam)updatePortalViews(xrCam);
   renderer.render(scene,camera);
 }
-let referenceSpace=null;
+let referenceSpace=null,heldInput=null;
 async function enterAR(){
   if(!navigator.xr){hint('WebXR is not available in this browser. Try current Chrome on an ARCore-supported Android device.');return}
   try{
@@ -140,7 +141,7 @@ async function enterAR(){
     const init={requiredFeatures:['hit-test'],optionalFeatures:['dom-overlay','depth-sensing'],domOverlay:{root:document.body},depthSensing:{usagePreference:['cpu-optimized','gpu-optimized'],dataFormatPreference:['luminance-alpha','float32']}};
     session=await navigator.xr.requestSession('immersive-ar',init);initScene();await renderer.xr.setSession(session);
     referenceSpace=await session.requestReferenceSpace('local');const viewer=await session.requestReferenceSpace('viewer');hitSource=await session.requestHitTestSource({space:viewer});
-    session.addEventListener('end',()=>{session=null;hitSource=null;reticle.visible=false;setStatus('STANDBY');message.style.display='block';viewport.classList.remove('preview');$('reticle').style.display='none'});
+    session.addEventListener('selectstart',e=>{if(cube&&!cubeHeld){cubeHeld=true;heldInput=e.inputSource}});\n    session.addEventListener('selectend',e=>{if(cubeHeld&&heldInput===e.inputSource){cubeHeld=false;const p=session?.inputSources?.length?null:null;cubeVelocity.set(0,0,-2.3).applyQuaternion(camera.quaternion);heldInput=null}});\n    session.addEventListener('end',()=>{session=null;heldInput=null;cubeHeld=false;hitSource=null;reticle.visible=false;setStatus('STANDBY');message.style.display='block';viewport.classList.remove('preview');$('reticle').style.display='none'});
     message.style.display='none';viewport.classList.remove('preview');setStatus('AR LINK ACTIVE',true);$('reticle').style.display='block';hint('Move slowly to scan. Aim at a surface and tap SHOOT.');
   }catch(e){console.error(e);hint('Could not start AR: '+e.message);setStatus('AR UNAVAILABLE')}
 }
