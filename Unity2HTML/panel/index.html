@@ -26,11 +26,11 @@ a{color:#9ec6ff}progress{width:100%;height:12px;margin:12px 0}#message{margin-le
 <div class="options">
 <label><input id="mono" type="checkbox"> Decompile Mono (ILSpy)</label>
 <label><input id="il2cpp" type="checkbox"> Recover IL2CPP (Cpp2IL)</label>
-<label><input id="assets" type="checkbox" checked> Export Unity project (AssetRipper)</label>
+<label><input id="assets" type="checkbox" checked> Export Unity project (AssetRipper)</label>\n<label><input id="webgl" type="checkbox"> Build WebGL (requires Unity Editor + WebGL module)</label>
 </div>
 <button id="import" disabled>Import and analyze APK</button><span id="message"></span>
 <progress id="progress" max="100" value="0" hidden></progress>
-<p class="muted">APK is uploaded to this device's local server. Large uploads may take a while. External tools must already be installed and available on PATH.</p>
+<label class="muted" for="unityEditor">Unity Editor executable/path (optional): <input id="unityEditor" type="text" placeholder="Unity or /path/to/Unity" style="max-width:340px;background:#0a1019;color:#e9eef7;border:1px solid #506681;border-radius:6px;padding:7px"></label>\n<p class="muted">WebGL build runs only after AssetRipper exports a usable project. APK is uploaded to this device's local server. Large uploads may take a while. External tools must already be installed and available on PATH.</p>
 </section>
 <section class="panel"><h2>Imports and jobs</h2><div id="jobs" class="muted">No imports yet.</div></section>
 </main>
@@ -42,7 +42,7 @@ button.addEventListener('click',async()=>{
  if(!selected)return;
  button.disabled=true;const msg=document.querySelector('#message'),progress=document.querySelector('#progress');
  progress.hidden=false;progress.value=0;msg.textContent='Uploading…';
- const flags=[];if(document.querySelector('#mono').checked)flags.push('decompile_mono=1');if(document.querySelector('#il2cpp').checked)flags.push('recover_il2cpp=1');if(document.querySelector('#assets').checked)flags.push('export_unity_project=1');
+ const flags=[];if(document.querySelector('#mono').checked)flags.push('decompile_mono=1');if(document.querySelector('#il2cpp').checked)flags.push('recover_il2cpp=1');if(document.querySelector('#assets').checked)flags.push('export_unity_project=1');if(document.querySelector('#webgl').checked)flags.push('build_webgl=1');const editor=document.querySelector('#unityEditor').value.trim();if(editor)flags.push('unity_editor='+encodeURIComponent(editor));
  try{
   const xhr=new XMLHttpRequest();const query=flags.length?'?'+flags.join('&'):'';
   const result=await new Promise((resolve,reject)=>{
@@ -65,7 +65,7 @@ async function refresh(){
    const status=document.createElement('span');status.className='status';status.textContent=job.status;
    top.append(name,status);item.append(top);
    const log=document.createElement('pre');log.textContent=job.log||'';item.append(log);
-   if(job.result_url&&job.status==='complete'){const link=document.createElement('a');link.href=job.result_url;link.textContent='Open asset gallery and report';item.append(link)}
+   if(job.result_url&&job.status==='complete'){const link=document.createElement('a');link.href=job.result_url;link.textContent='Open asset gallery and report';item.append(link);if(job.webgl_url){const wrap=document.createElement('div');wrap.style.marginTop='8px';const game=document.createElement('a');game.href=job.webgl_url;game.textContent='▶ Preview WebGL game';wrap.append(game);item.append(wrap)}}
    root.append(item);
   }
  }catch{}
