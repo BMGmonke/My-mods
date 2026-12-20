@@ -136,11 +136,13 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def _serve_job_file(self, path: str) -> None:
-        match = re.fullmatch(r"/jobs/([a-f0-9]{12})/(web(?:/.*)?)", path)
+        match = re.fullmatch(r"/jobs/([a-f0-9]{12})/(.+)", path)
         if not match:
             self._json({"error": "Invalid result path"}, 404)
             return
         job_id, relative = match.groups()
+        if relative.endswith("/"):
+            relative += "index.html"
         target = (OUTPUTS / job_id / relative).resolve()
         base = (OUTPUTS / job_id).resolve()
         if base not in target.parents and target != base:
