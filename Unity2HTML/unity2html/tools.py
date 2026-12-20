@@ -9,7 +9,14 @@ def available(name: str) -> str | None:
     candidate = Path(name).expanduser()
     if candidate.is_file():
         return str(candidate.resolve())
-    return shutil.which(name)
+    found = shutil.which(name)
+    if found:
+        return found
+    try:
+        from .toolchain import find_executable
+        return find_executable(name)
+    except (ImportError, OSError):
+        return None
 
 
 def run_tool(command: list[str], cwd: Path | None = None, timeout: int = 1800) -> dict:
