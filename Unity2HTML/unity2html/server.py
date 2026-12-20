@@ -39,7 +39,7 @@ def run_job(job_id: str, apk: Path, output: Path, options: list[str]) -> None:
         with LOCK:
             JOBS[job_id]["status"] = "complete" if code == 0 else "failed"
             JOBS[job_id]["returncode"] = code
-            JOBS[job_id]["result_url"] = f"/jobs/{job_id}/web/"
+            JOBS[job_id]["result_url"] = f"/jobs/{job_id}/web/"\n            if (output / "webgl-build" / "index.html").is_file():\n                JOBS[job_id]["webgl_url"] = f"/jobs/{job_id}/webgl-build/"
     except Exception as exc:
         with LOCK:
             JOBS[job_id]["status"] = "failed"
@@ -127,11 +127,11 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": "File not found"}, 404)
             return
         data = path.read_bytes()
-        content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        filename = path.name\n        encoding = None\n        if filename.endswith(".br"):\n            filename, encoding = filename[:-3], "br"\n        elif filename.endswith(".gz"):\n            filename, encoding = filename[:-3], "gzip"\n        content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"\n        if filename.endswith(".wasm"):\n            content_type = "application/wasm"\n        elif filename.endswith(".data"):\n            content_type = "application/octet-stream"\n        elif filename.endswith(".js"):\n            content_type = "application/javascript"
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("X-Content-Type-Options", "nosniff")
+        if encoding:\n            self.send_header("Content-Encoding", encoding)\n        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(data)
 
