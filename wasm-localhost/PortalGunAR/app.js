@@ -8,7 +8,7 @@ let renderer, scene, camera, session, referenceSpace, hitSource, reticle;
 let scanEnabled = true, selectedPortal = 'blue', frameNumber = 0, previewMode = false;
 let portals = { blue:null, orange:null }, cube = null, cubeVelocity = new THREE.Vector3();
 let cubeHeld = false, heldInput = null, heldDirection = new THREE.Vector3(0,0,-1);
-let triangles = [], triangleBuckets = new Map(), scanMeshes = [], scanPointCount = 0;
+let triangles = [], triangleBuckets = new Map(), scanMeshes = [], scanPointCount = 0, currentFrameTriangles = [];
 let depthActive = false, planeDetectionActive = false;
 const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
 const vD = new THREE.Vector3(), vE = new THREE.Vector3(), vN = new THREE.Vector3();
@@ -54,6 +54,7 @@ function addTriangle(a,b,c){
   if(normal.lengthSq()<1e-8)return;
   normal.normalize();
   const tri={a:a.clone(),b:b.clone(),c:c.clone(),normal:normal.clone()};
+  currentFrameTriangles.push(tri);
   const index=triangles.length;triangles.push(tri);
   const minX=Math.floor(Math.min(a.x,b.x,c.x)/BUCKET),maxX=Math.floor(Math.max(a.x,b.x,c.x)/BUCKET);
   const minY=Math.floor(Math.min(a.y,b.y,c.y)/BUCKET),maxY=Math.floor(Math.max(a.y,b.y,c.y)/BUCKET);
@@ -68,6 +69,7 @@ function addDepthMesh(frame,view){
   try{depth=frame.getDepthInformation(view)}catch(_){return}
   if(!depth || typeof depth.getDepthInMeters!=='function')return;
   depthActive=true;
+  currentFrameTriangles=[];
   const width=depth.width,height=depth.height,step=Math.max(5,Math.floor(Math.max(width,height)/56));
   const inverseProjection=new THREE.Matrix4().fromArray(view.projectionMatrix).invert();
   const cameraWorld=new THREE.Matrix4().fromArray(view.transform.matrix);
@@ -99,10 +101,9 @@ function addDepthMesh(frame,view){
     geometry.setAttribute('position',new THREE.Float32BufferAttribute(meshPositions,3));
     geometry.computeVertexNormals();
     const material=new THREE.MeshStandardMaterial({color:0x7297a8,roughness:1,metalness:0,side:THREE.DoubleSide,transparent:true,opacity:.58,wireframe:false});
-    const mesh=new THREE.Mesh(geometry,material);mesh.frustumCulled=false;scene.add(mesh);scanMeshes.push(mesh);
+    const mesh=new THREE.Mesh(geometry,material);mesh.frustumCulled=false;scene.add(mesh);scanMeshes.push({mesh,triangles:currentFrameTriangles.slice()});
     scanPointCount+=vertices.length/3;
-    while(scanMeshes.length>70){const old=scanMeshes.shift();scene.remove(old);old.geometry.dispose();old.material.dispose()}
-    while(triangles.length>MAX_TRIANGLES){triangles.shift();rebuildBuckets()}
+    while(scanMeshes.length>70){const old=scanMeshes.shift();scene.remove(old.mesh);old.mesh.geometry.dispose();old.mesh.material.dispose();const removed=new Set(old.triangles);triangles=triangles.filter(t=>!removed.has(t));rebuildBuckets()}
   }
   if(frameNumber%8===0)refreshHud();
 }
@@ -116,7 +117,7 @@ function rebuildBuckets(){
   });
 }
 function clearScan(){
-  for(const mesh of scanMeshes){scene.remove(mesh);mesh.geometry.dispose();mesh.material.dispose()}
+  for(const batch of scanMeshes){scene.remove(batch.mesh);batch.mesh.geometry.dispose();batch.mesh.material.dispose()}
   scanMeshes=[];triangles=[];triangleBuckets.clear();scanPointCount=0;refreshHud();say('Room mesh cleared. Slowly scan visible surfaces again.');
 }
 function makePortal(color){
