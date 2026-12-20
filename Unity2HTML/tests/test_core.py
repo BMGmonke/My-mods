@@ -6,6 +6,7 @@ from pathlib import Path
 from unity2html.apk import extract_apk
 from unity2html.assets import inventory
 from unity2html.detect import detect
+from unity2html.tools import recover_scripts
 
 
 class Unity2HTMLTests(unittest.TestCase):
@@ -44,6 +45,20 @@ class Unity2HTMLTests(unittest.TestCase):
                 archive.writestr("ok.txt", "ok")
             with self.assertRaises(ValueError):
                 extract_apk(apk, base / "out2", 0)
+
+    def test_il2cpp_recovery_inputs_are_copied(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            source = base / "apk"
+            (source / "assets/bin/Data").mkdir(parents=True)
+            (source / "lib/arm64-v8a").mkdir(parents=True)
+            (source / "assets/bin/Data/global-metadata.dat").write_bytes(b"metadata")
+            (source / "lib/arm64-v8a/libil2cpp.so").write_bytes(b"binary")
+            result = recover_scripts(source, base / "recovered", "IL2CPP")
+            self.assertEqual(len(result["metadata_copied"]), 1)
+            self.assertEqual(len(result["native_libraries_copied"]), 1)
+            self.assertTrue(Path(result["metadata_copied"][0]).is_file())
+            self.assertTrue(Path(result["native_libraries_copied"][0]).is_file())
 
 
 if __name__ == "__main__":
