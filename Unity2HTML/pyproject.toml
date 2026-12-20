@@ -11,6 +11,7 @@ dependencies = []
 
 [project.scripts]
 unity2html = "unity2html.cli:main"
+unity2html-panel = "unity2html.server:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
