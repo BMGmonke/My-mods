@@ -69,7 +69,7 @@ Choose the script-recovery option matching the detected backend.
 - `recovered/cpp2il/`: Cpp2IL output
 - `assetripper-export/`: reconstructed Unity project
 - `report.json`: detection, inventory, and external-tool results
-- `web/index.html`: browser-viewable report
+- `web/index.html`: browser asset gallery and analysis report
 
 ## Tests
 
