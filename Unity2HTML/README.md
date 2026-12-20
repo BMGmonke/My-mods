@@ -11,6 +11,7 @@ Unity2HTML is an APK-only Unity inspection and recovery workspace with a **local
 - Optional: ILSpy `ilspycmd` for Mono assembly decompilation
 - Optional: Cpp2IL for IL2CPP DLL/IL recovery
 - Optional: compatible AssetRipper CLI for Unity-project export
+- Optional: Unity Editor with WebGL Build Support and a valid Unity license
 
 ## Start the localhost panel
 
@@ -21,6 +22,8 @@ python -m unity2html.server
 ```
 
 Then open **http://127.0.0.1:8765** on the same device. Choose an APK, select optional recovery stages, and tap **Import and analyze APK**. Upload progress, job logs, and a link to the asset gallery appear in the panel.
+
+To request a WebGL build from the panel, enable **Build WebGL**. AssetRipper export is required. If Unity is not on PATH, enter its executable path in the Unity Editor field. A successful build adds a **Preview WebGL game** link to the job.
 
 You can also install the package and run:
 
@@ -61,6 +64,17 @@ unity2html game.apk -o output --recover-il2cpp
 
 This invokes Cpp2IL with the APK path and its DLL/IL recovery output format. Set the executable with `--cpp2il /path/to/Cpp2IL`. Cpp2IL CLI options and output formats vary by release; check that build's `--list-output-formats` and `--help`. Direct APK support depends on the installed version and package format.
 
+
+### WebGL build
+
+```bash
+unity2html game.apk -o output --export-unity-project --build-webgl
+```
+
+Set a custom editor with `--unity-editor /path/to/Unity` or `UNITY2HTML_UNITY_EDITOR`. The build stage searches AssetRipper output for a Unity project (`Assets/` plus `ProjectSettings/`), adds an Editor build script, and runs Unity in batch mode targeting WebGL. The player is written to `webgl-build/` and can be previewed through the localhost panel.
+
+This does **not** magically convert APK bytecode into WebGL. It only builds if AssetRipper produces a usable Unity project with scenes and compatible assets/scripts. IL2CPP recovery is not original source code; missing scripts, unsupported packages, platform APIs, shaders, or scenes may require manual repair. Unity Editor and WebGL Build Support must be installed and properly licensed.
+
 ### Unity asset export
 
 ```bash
@@ -78,6 +92,8 @@ This invokes an AssetRipper CLI build supporting `--cli --input <path> --output 
 - `assetripper-export/`: reconstructed Unity project
 - `report.json`: detection, inventory, and external-tool results
 - `web/index.html`: browser asset gallery and analysis report
+- `webgl-build/`: actual Unity WebGL player, only if the optional build succeeds
+- `unity-webgl-build.log`: Unity Editor build log
 
 ## Tests
 
