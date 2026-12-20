@@ -13,6 +13,16 @@ Unity2HTML is an APK-only Unity inspection and recovery workspace with a **local
 - Optional: compatible AssetRipper CLI for Unity-project export
 - Optional: Unity Editor with WebGL Build Support and a valid Unity license
 
+## Automatic backend toolchain
+
+The panel includes a **Backend toolchain** section. It detects the server OS/CPU and can download compatible official release archives for AssetRipper and Cpp2IL into:
+
+`~/.cache/unity2html/tools/`
+
+The installer selects assets for the detected platform, checks GitHub's SHA-256 release digest when one is published, and rejects archive paths that escape the install directory. Installed binaries are discovered automatically by the recovery pipeline. If a release has no compatible asset, the panel reports that instead of installing a mismatched build.
+
+On Android, run the backend inside a compatible Linux ARM64 environment; Android-native Termux binaries and Linux ARM64 binaries are not interchangeable. Tool availability also does not mean every game or Unity version is supported.
+
 ## Start the localhost panel
 
 From this directory:
