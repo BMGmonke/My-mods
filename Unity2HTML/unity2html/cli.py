@@ -32,7 +32,10 @@ def main() -> int:
                         help="Run Cpp2IL DLL/IL recovery on a supported APK (requires Cpp2IL)")
     parser.add_argument("--cpp2il", default="Cpp2IL",
                         help="Cpp2IL executable name or path")
-    parser.add_argument("--build-webgl", action="store_true",\n                        help="Build exported Unity project as WebGL (requires Unity Editor + WebGL module)")\n    parser.add_argument("--unity-editor", default=None, help="Unity Editor executable/path")\n    args = parser.parse_args()
+    parser.add_argument("--build-webgl", action="store_true",
+                        help="Build exported Unity project as WebGL (requires Unity Editor + WebGL module)")
+    parser.add_argument("--unity-editor", default=None, help="Unity Editor executable/path")
+    args = parser.parse_args()
 
     apk = Path(args.apk).expanduser().resolve()
     output = Path(args.output).expanduser().resolve()
@@ -72,20 +75,29 @@ def main() -> int:
             il2cpp_recovery = recover_il2cpp(apk, output / "recovered" / "cpp2il", args.cpp2il)
 
     asset_export = None
-    if args.export_unity_project:
+    if args.export_unity_project or args.build_webgl:
         print("[6/6] Exporting reconstructed Unity project with AssetRipper…")
         asset_export = export_unity_project(extracted, output / "assetripper-export", args.assetripper)
 
-    webgl_build = None\n    if args.build_webgl:\n        import os\n        editor = args.unity_editor or os.environ.get("UNITY2HTML_UNITY_EDITOR", "Unity")\n        print("[WebGL] Building reconstructed Unity project…")\n        webgl_build = build_webgl(output / "assetripper-export", output / "webgl-build", editor)\n        print("[WebGL] " + ("Build succeeded." if webgl_build.get("success") else webgl_build.get("error", "Build failed.")))\n\n    report = {
+    webgl_build = None
+    if args.build_webgl:
+        import os
+        editor = args.unity_editor or os.environ.get("UNITY2HTML_UNITY_EDITOR", "Unity")
+        print("[WebGL] Building reconstructed Unity project…")
+        webgl_build = build_webgl(output / "assetripper-export", output / "webgl-build", editor)
+        print("[WebGL] " + ("Build succeeded." if webgl_build.get("success") else webgl_build.get("error", "Build failed.")))
+
+    report = {
         "tool": "Unity2HTML", "version": __version__, "input_apk": apk.name,
         "apk_sha256": sha256(apk), "detection": detected, "assets": assets,
         "script_recovery": scripts, "mono_decompilation": decompilation,
         "il2cpp_recovery": il2cpp_recovery, "assetripper_export": asset_export, "webgl_build": webgl_build,
         "conversion": {
-            "status": "webgl-ready" if webgl_build and webgl_build.get("success") else "recovery-workspace",\n            "playable_html5": bool(webgl_build and webgl_build.get("success")),
-            "reason": ("Asset export and code recovery are not equivalent to a browser port. "
-                       "Gameplay, physics, input, rendering, shaders, and platform services still "
-                       "need game-specific WebGL/WebAssembly reconstruction."),
+            "status": "webgl-ready" if webgl_build and webgl_build.get("success") else "recovery-workspace",
+            "playable_html5": bool(webgl_build and webgl_build.get("success")),
+            "reason": ("Unity produced a WebGL player." if webgl_build and webgl_build.get("success") else
+                       "A WebGL player was not produced. AssetRipper export, project repair, compatible scenes, "
+                       "scripts, packages, and Unity WebGL Build Support may still be required."),
         },
     }
     output.mkdir(parents=True, exist_ok=True)
