@@ -129,11 +129,11 @@ function render(_,frame){
       if(hitSource){const hits=frame.getHitTestResults(hitSource);if(hits.length){const hit=hits[0].getPose(referenceSpace);reticle.visible=true;reticle.matrix.fromArray(hit.transform.matrix)}else reticle.visible=false}
     }
   }
-  if(cubeHeld&&heldInput&&frame){const hp=frame.getPose(heldInput.targetRaySpace,referenceSpace);if(hp){const hm=new THREE.Matrix4().fromArray(hp.transform.matrix);const hpos=new THREE.Vector3().setFromMatrixPosition(hm);const hdir=new THREE.Vector3(0,0,-1).applyMatrix4(hm).sub(hpos).normalize();cube.position.copy(hpos).addScaledVector(hdir,.42);cubeVelocity.set(0,0,0)}}\n  if(cube&&!cubeHeld)updateCube(dt);
+  if(cubeHeld&&heldInput&&frame){const hp=frame.getPose(heldInput.targetRaySpace,referenceSpace);if(hp){const hm=new THREE.Matrix4().fromArray(hp.transform.matrix);const hpos=new THREE.Vector3().setFromMatrixPosition(hm);const hdir=new THREE.Vector3(0,0,-1).applyMatrix4(hm).sub(hpos).normalize();cube.position.copy(hpos).addScaledVector(hdir,.42);heldDirection.copy(hdir);cubeVelocity.set(0,0,0)}}\n  if(cube&&!cubeHeld)updateCube(dt);
   const xrCam=renderer.xr.getCamera(camera);if(portals.blue&&portals.orange&&xrCam)updatePortalViews(xrCam);
   renderer.render(scene,camera);
 }
-let referenceSpace=null,heldInput=null;
+let referenceSpace=null,heldInput=null;const heldDirection=new THREE.Vector3(0,0,-1);
 async function enterAR(){
   if(!navigator.xr){hint('WebXR is not available in this browser. Try current Chrome on an ARCore-supported Android device.');return}
   try{
@@ -141,7 +141,7 @@ async function enterAR(){
     const init={requiredFeatures:['hit-test'],optionalFeatures:['dom-overlay','depth-sensing'],domOverlay:{root:document.body},depthSensing:{usagePreference:['cpu-optimized','gpu-optimized'],dataFormatPreference:['luminance-alpha','float32']}};
     session=await navigator.xr.requestSession('immersive-ar',init);initScene();await renderer.xr.setSession(session);
     referenceSpace=await session.requestReferenceSpace('local');const viewer=await session.requestReferenceSpace('viewer');hitSource=await session.requestHitTestSource({space:viewer});
-    session.addEventListener('selectstart',e=>{if(cube&&!cubeHeld){cubeHeld=true;heldInput=e.inputSource}});\n    session.addEventListener('selectend',e=>{if(cubeHeld&&heldInput===e.inputSource){cubeHeld=false;const p=session?.inputSources?.length?null:null;cubeVelocity.set(0,0,-2.3).applyQuaternion(camera.quaternion);heldInput=null}});\n    session.addEventListener('end',()=>{session=null;heldInput=null;cubeHeld=false;hitSource=null;reticle.visible=false;setStatus('STANDBY');message.style.display='block';viewport.classList.remove('preview');$('reticle').style.display='none'});
+    session.addEventListener('selectstart',e=>{if(cube&&!cubeHeld){cubeHeld=true;heldInput=e.inputSource}});\n    session.addEventListener('selectend',e=>{if(cubeHeld&&heldInput===e.inputSource){cubeHeld=false;cubeVelocity.copy(heldDirection).multiplyScalar(2.3);heldInput=null}});\n    session.addEventListener('end',()=>{session=null;heldInput=null;cubeHeld=false;hitSource=null;reticle.visible=false;setStatus('STANDBY');message.style.display='block';viewport.classList.remove('preview');$('reticle').style.display='none'});
     message.style.display='none';viewport.classList.remove('preview');setStatus('AR LINK ACTIVE',true);$('reticle').style.display='block';hint('Move slowly to scan. Aim at a surface and tap SHOOT.');
   }catch(e){console.error(e);hint('Could not start AR: '+e.message);setStatus('AR UNAVAILABLE')}
 }
