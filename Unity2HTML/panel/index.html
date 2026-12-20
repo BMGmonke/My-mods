@@ -21,6 +21,16 @@ a{color:#9ec6ff}progress{width:100%;height:12px;margin:12px 0}#message{margin-le
 <header><h1>Unity2HTML</h1><p>Local APK import and recovery panel · localhost only</p></header>
 <main>
 <section class="panel">
+<h2>Backend toolchain</h2>
+<p class="muted" id="toolPlatform">Checking server platform…</p>
+<div class="options">
+<button type="button" id="installAssetRipper">Install AssetRipper</button>
+<button type="button" id="installCpp2IL">Install Cpp2IL</button>
+</div>
+<pre id="toolStatus">Checking installed tools…</pre>
+<p class="muted">Downloads official open-source release builds into the backend cache. Compatibility depends on the server OS and CPU architecture.</p>
+</section>
+<section class="panel">
 <h2>Import Unity APK</h2>
 <label class="drop" for="apk"><strong>Choose an APK</strong><span class="muted" id="filename">Tap here to select a .apk file</span><input id="apk" type="file" accept=".apk,application/vnd.android.package-archive"></label>
 <div class="options">
@@ -72,5 +82,28 @@ async function refresh(){
   }
  }catch{}
 }
-setInterval(refresh,2000);refresh();
+async function refreshTools(){
+ const status=document.querySelector('#toolStatus'),platform=document.querySelector('#toolPlatform');
+ try{
+  const data=await(await fetch('/api/toolchain')).json();
+  platform.textContent='Server: '+data.platform+' · Cache: '+data.cache;
+  status.textContent=JSON.stringify(data.tools,null,2);
+  for(const [id,key] of [['installAssetRipper','assetripper'],['installCpp2IL','cpp2il']]){
+   const b=document.getElementById(id);b.disabled=!data.tools[key].supported_platform||data.tools[key].installed;
+   b.textContent=data.tools[key].installed?key+' installed':'Install '+(key==='cpp2il'?'Cpp2IL':'AssetRipper');
+  }
+ }catch(e){status.textContent='Toolchain status unavailable: '+e.message}
+}
+async function installTool(name,button){
+ button.disabled=true;button.textContent='Downloading…';
+ const status=document.querySelector('#toolStatus');
+ try{
+  const response=await fetch('/api/toolchain/install',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tool:name})});
+  const data=await response.json();if(!response.ok)throw Error(data.error||'Install failed');
+  status.textContent=JSON.stringify(data,null,2);await refreshTools();
+ }catch(e){status.textContent=e.message;button.disabled=false;button.textContent='Retry install'}
+}
+document.querySelector('#installAssetRipper').addEventListener('click',e=>installTool('assetripper',e.currentTarget));
+document.querySelector('#installCpp2IL').addEventListener('click',e=>installTool('cpp2il',e.currentTarget));
+setInterval(refresh,2000);refresh();refreshTools();
 </script></body></html>
