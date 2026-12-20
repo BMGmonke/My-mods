@@ -1,40 +1,27 @@
 # Portal Gun AR
 
-A static WebXR AR experiment for Android browsers. No build step or backend is required.
+A static WebXR room-mapping and linked-portal experiment. It runs from HTTPS hosting or localhost; there is no backend or build step.
 
 ## Run
+Open this directory on an HTTPS origin (for example, GitHub Pages) or serve it from localhost. Use a WebXR-capable Android browser/device and press **Enter AR**. Grant camera/AR permission. Move slowly around the room to let the depth sensor build a surface mesh.
 
-Open `index.html` from a secure origin:
-- GitHub Pages / HTTPS hosting, or
-- `http://localhost` from a local static-file server.
+Choose **Blue portal** or **Orange portal**, aim at a hit-tested surface, and press **Shoot**. Place the second portal on another visible surface. Press **Spawn cube**; use the AR screen-select/trigger input to grab it and release to throw it. The cube is affected by the accumulated room surface triangles and is transferred through a portal pair when it crosses an aperture.
 
-On a compatible Android device, tap **Enter AR**, allow camera/motion access, then slowly scan the room by moving the phone around. Use **Blue portal** / **Orange portal** to choose a portal, then **Shoot** and aim at a detected surface. Place both portals on visible surfaces. **Spawn cube** adds a test object; drag it to grab and release it to throw.
+## Implemented in this iteration
+- WebXR immersive AR session with hit-test placement.
+- Optional depth-sensing room reconstruction into accumulated triangle surface chunks.
+- Spatial buckets over scan triangles and closest-point triangle collision for the test cube.
+- Paired portal transforms and offscreen portal-camera rendering of the reconstructed room and virtual objects.
+- Cube grab/release through WebXR select input and portal traversal with velocity rotation.
+- Clear scan / pause scan controls and a desktop preview scene.
 
-## What works in this prototype
+## Important limitations (not hidden)
+This is still an experimental browser prototype, not a production Portal recreation:
+- WebXR depth sensing and plane detection are optional and not consistently exposed by all browsers/devices. If depth sensing is unavailable, there is no complete room reconstruction and scan-based collision cannot work.
+- The room is a partial surface mesh accumulated from depth frames, not a watertight scan. Occluded areas, reflective/transparent surfaces, thin objects and areas never scanned remain missing.
+- The cube uses approximate triangle-surface collision. It is not a full rigid-body solver; edge contacts, corners, fast motion and mesh holes can cause tunneling or imperfect response.
+- Portal views render the scanned mesh and virtual objects from a transformed camera. WebXR does not expose the live passthrough camera feed as a normal texture, so the portal cannot show a perfect live optical view of unscanned real-world areas. It shows the mapped scene.
+- Portal placement currently uses hit-test orientation and a fixed aperture size. It does not yet enforce every game's portalable-surface rules or clip the real-world camera image at the aperture.
 
-- WebXR immersive AR with hit-test placement.
-- Optional WebXR depth sensing. Depth samples are accumulated in world space as a point-cloud room scan.
-- Portal surfaces display a live render of the scanned point cloud and virtual cube from a camera transformed through the portal pair.
-- Approximate cube collision against accumulated scan points.
-- Cube portal crossing and velocity transfer between paired portals.
-- Desktop preview mode for checking the interface without an AR headset.
-
-## Important browser/device limits
-
-This is a browser prototype, not a full Portal game engine. WebXR does not provide a universal, guaranteed complete room-mesh API. Depth sensing is optional and depends on the browser, device, AR service, and permissions. When depth sensing is unavailable, hit testing still works but the room scan and scan-based collision remain unavailable. The point cloud is an approximate surface map, not a watertight physics mesh; thin objects, occluded surfaces, and unseen parts of the room cannot be reconstructed reliably.
-
-The portal view is rendered from the accumulated scan. Standard WebXR does not expose the live passthrough camera feed as a texture, so a portal cannot show a perfectly live camera view of the hidden side of the room. Scan more of the room for a denser portal view.
-
-## Controls
-
-- **Enter AR**: start an immersive AR session.
-- **Blue portal / Orange portal**: select which portal the next shot places.
-- **Shoot**: place the selected portal at the current hit-test reticle.
-- **Spawn cube**: add a throwable cube.
-- **Scan room**: enable/disable depth-point accumulation.
-- **Clear scan**: erase accumulated scan points.
-- **Preview**: desktop fallback scene.
-
-## Technical
-
-Plain HTML/CSS/JavaScript with Three.js loaded as an ES module from jsDelivr. It is static-host friendly and has no server-side code. The directory is intentionally self-contained as a subproject. The `wasm/` directory is reserved for future optional WebAssembly geometry/meshing modules; the current implementation uses browser WebXR APIs directly.
+## Technical notes
+The page uses Three.js from jsDelivr and native WebXR APIs. The `wasm/` folder is reserved for an optional compiled geometry accelerator; this build performs meshing and collision in JavaScript and does not pretend a missing WASM binary exists.
