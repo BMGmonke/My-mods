@@ -9,7 +9,7 @@ from .apk import extract_apk, sha256
 from .assets import inventory
 from .detect import detect
 from .export import write_html_project
-from .tools import decompile_mono, export_unity_project, recover_scripts
+from .tools import decompile_mono, export_unity_project, recover_il2cpp, recover_scripts
 
 
 def main() -> int:
@@ -20,22 +20,18 @@ def main() -> int:
     parser.add_argument("apk", help="Input APK path")
     parser.add_argument("-o", "--output", default="unity2html-output")
     parser.add_argument("--max-uncompressed-gb", type=float, default=16)
-    parser.add_argument(
-        "--assetripper", default="AssetRipper",
-        help="AssetRipper executable name or path (CLI build supporting --cli -i -o)",
-    )
-    parser.add_argument(
-        "--export-unity-project", action="store_true",
-        help="Run AssetRipper to export a reconstructed Unity project",
-    )
-    parser.add_argument(
-        "--decompile-mono", action="store_true",
-        help="Run ilspycmd on recovered Mono assemblies (requires ilspycmd)",
-    )
-    parser.add_argument(
-        "--ilspycmd", default="ilspycmd",
-        help="ilspycmd executable name or path",
-    )
+    parser.add_argument("--assetripper", default="AssetRipper",
+                        help="AssetRipper executable name or path (CLI build supporting --cli -i -o)")
+    parser.add_argument("--export-unity-project", action="store_true",
+                        help="Run AssetRipper to export a reconstructed Unity project")
+    parser.add_argument("--decompile-mono", action="store_true",
+                        help="Run ilspycmd on recovered Mono assemblies (requires ilspycmd)")
+    parser.add_argument("--ilspycmd", default="ilspycmd",
+                        help="ilspycmd executable name or path")
+    parser.add_argument("--recover-il2cpp", action="store_true",
+                        help="Run Cpp2IL DLL/IL recovery on a supported APK (requires Cpp2IL)")
+    parser.add_argument("--cpp2il", default="Cpp2IL",
+                        help="Cpp2IL executable name or path")
     args = parser.parse_args()
 
     apk = Path(args.apk).expanduser().resolve()
@@ -64,40 +60,34 @@ def main() -> int:
             decompilation = {"skipped": True, "reason": "Input was not detected as a Mono build."}
         else:
             print("[5/6] Decompiling Mono assemblies with ILSpy…")
-            decompilation = decompile_mono(
-                scripts.get("assemblies_copied", []),
-                output / "recovered" / "csharp",
-                args.ilspycmd,
-            )
+            decompilation = decompile_mono(scripts.get("assemblies_copied", []),
+                                           output / "recovered" / "csharp", args.ilspycmd)
+
+    il2cpp_recovery = None
+    if args.recover_il2cpp:
+        if detected["backend"] != "IL2CPP":
+            il2cpp_recovery = {"skipped": True, "reason": "Input was not detected as an IL2CPP build."}
+        else:
+            print("[5/6] Reconstructing IL2CPP assemblies with Cpp2IL…")
+            il2cpp_recovery = recover_il2cpp(apk, output / "recovered" / "cpp2il", args.cpp2il)
 
     asset_export = None
     if args.export_unity_project:
         print("[6/6] Exporting reconstructed Unity project with AssetRipper…")
-        asset_export = export_unity_project(
-            extracted, output / "assetripper-export", args.assetripper
-        )
+        asset_export = export_unity_project(extracted, output / "assetripper-export", args.assetripper)
 
     report = {
-        "tool": "Unity2HTML",
-        "version": __version__,
-        "input_apk": apk.name,
-        "apk_sha256": sha256(apk),
-        "detection": detected,
-        "assets": assets,
-        "script_recovery": scripts,
-        "mono_decompilation": decompilation,
-        "assetripper_export": asset_export,
+        "tool": "Unity2HTML", "version": __version__, "input_apk": apk.name,
+        "apk_sha256": sha256(apk), "detection": detected, "assets": assets,
+        "script_recovery": scripts, "mono_decompilation": decompilation,
+        "il2cpp_recovery": il2cpp_recovery, "assetripper_export": asset_export,
         "conversion": {
-            "status": "recovery-workspace",
-            "playable_html5": False,
-            "reason": (
-                "Asset export and code recovery are not equivalent to a browser port. "
-                "Gameplay, physics, input, rendering, shaders, and platform services still "
-                "need game-specific WebGL/WebAssembly reconstruction."
-            ),
+            "status": "recovery-workspace", "playable_html5": False,
+            "reason": ("Asset export and code recovery are not equivalent to a browser port. "
+                       "Gameplay, physics, input, rendering, shaders, and platform services still "
+                       "need game-specific WebGL/WebAssembly reconstruction."),
         },
     }
-
     output.mkdir(parents=True, exist_ok=True)
     (output / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     write_html_project(output, report)
