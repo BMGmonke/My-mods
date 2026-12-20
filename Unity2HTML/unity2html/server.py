@@ -111,8 +111,12 @@ class Handler(BaseHTTPRequestHandler):
             options.append("--decompile-mono")
         if query.get("recover_il2cpp") == ["1"]:
             options.append("--recover-il2cpp")
-        if query.get("export_unity_project") == ["1"]:
+        if query.get("export_unity_project") == ["1"] or query.get("build_webgl") == ["1"]:
             options.append("--export-unity-project")
+        if query.get("build_webgl") == ["1"]:
+            options.append("--build-webgl")
+        if query.get("unity_editor", [""])[0].strip():
+            options.extend(["--unity-editor", query["unity_editor"][0]])
         output = OUTPUTS / job_id
         job = {"id": job_id, "filename": filename, "status": "queued",
                "log": "APK uploaded. Waiting for analysis…", "result_url": None}
