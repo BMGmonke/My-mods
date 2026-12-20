@@ -201,13 +201,18 @@ function spawnCube(){
 }
 function updateCube(dt){
   if(!cube||cubeHeld)return;
-  const previous=cube.position.clone();
-  cubeVelocity.y-=2.4*dt;
-  cube.position.addScaledVector(cubeVelocity,dt);
-  portalCrossing(previous,cube.position);
-  collideCube();
+  // Substep fast movement so the cube is less likely to tunnel through thin scan surfaces.
+  const steps=Math.max(1,Math.min(8,Math.ceil(dt* Math.max(1,cubeVelocity.length())/.035)));
+  const step=dt/steps;
+  for(let i=0;i<steps;i++){
+    const previous=cube.position.clone();
+    cubeVelocity.y-=2.4*step;
+    cube.position.addScaledVector(cubeVelocity,step);
+    portalCrossing(previous,cube.position);
+    collideCube();
+    cubeVelocity.multiplyScalar(Math.pow(.997,step*60));
+  }
   cube.rotation.x+=cubeVelocity.z*dt;cube.rotation.z-=cubeVelocity.x*dt;
-  cubeVelocity.multiplyScalar(Math.pow(.997,dt*60));
 }
 function renderPortals(xrCamera){
   if(!portals.blue||!portals.orange)return;
@@ -243,10 +248,26 @@ function render(_,frame){
     }
     if(cubeHeld&&heldInput){
       const heldPose=frame.getPose(heldInput.targetRaySpace,referenceSpace);
-      if(heldPose){const matrix=new THREE.Matrix4().fromArray(heldPose.transform.matrix);const origin=new THREE.Vector3().setFromMatrixPosition(matrix);const direction=new THREE.Vector3(0,0,-1).transformDirection(matrix);cube.position.copy(origin).addScaledVector(direction,.48);heldDirection.copy(direction);cubeVelocity.set(0,0,0)}
+      if(heldPose){
+        const matrix=new THREE.Matrix4().fromArray(heldPose.transform.matrix);
+        const origin=new THREE.Vector3().setFromMatrixPosition(matrix);
+        const direction=new THREE.Vector3(0,0,-1).transformDirection(matrix);
+        if(cubeHeld==='pending'){
+          // Require the controller ray to pass close to the cube; taps elsewhere do not grab it.
+          const toCube=cube.position.clone().sub(origin);
+          const along=toCube.dot(direction);
+          const closest=origin.clone().addScaledVector(direction,Math.max(0,along));
+          if(along>0&&along<2.2&&closest.distanceTo(cube.position)<.24)cubeHeld=true;
+          else {cubeHeld=false;heldInput=null}
+        }
+        if(cubeHeld===true){cube.position.copy(origin).addScaledVector(direction,.48);heldDirection.copy(direction);cubeVelocity.set(0,0,0)}
+      }
     }
   }
-  const dt=1/60;if(cube&&!cubeHeld)updateCube(dt);
+  const now=performance.now();
+  const dt=Math.min(.05,Math.max(.001,(now-(render.lastTime||now-16.667))/1000));
+  render.lastTime=now;
+  if(cube&&cubeHeld!==true)updateCube(dt);
   const xrCamera=renderer.xr.getCamera(camera);
   if(portals.blue&&portals.orange)renderPortals(xrCamera);
   renderer.render(scene,camera);
@@ -266,8 +287,8 @@ async function enterAR(){
     referenceSpace=await session.requestReferenceSpace('local');
     const viewer=await session.requestReferenceSpace('viewer');
     hitSource=await session.requestHitTestSource({space:viewer});
-    session.addEventListener('selectstart',event=>{if(cube&&!cubeHeld){cubeHeld=true;heldInput=event.inputSource}});
-    session.addEventListener('selectend',event=>{if(cubeHeld&&heldInput===event.inputSource){cubeHeld=false;cubeVelocity.copy(heldDirection).multiplyScalar(2.6);heldInput=null}});
+    session.addEventListener('selectstart',event=>{if(cube&&!cubeHeld){heldInput=event.inputSource;cubeHeld='pending'}});
+    session.addEventListener('selectend',event=>{if((cubeHeld===true||cubeHeld==='pending')&&heldInput===event.inputSource){if(cubeHeld===true)cubeVelocity.copy(heldDirection).multiplyScalar(2.6);cubeHeld=false;heldInput=null}});
     session.addEventListener('end',()=>{session=null;hitSource=null;heldInput=null;cubeHeld=false;reticle.visible=false;ui.message.style.display='block';ui.viewport.classList.remove('preview');status('STANDBY')});
     ui.message.style.display='none';ui.viewport.classList.remove('preview');status('AR SESSION ACTIVE',true);
     say('Move slowly to build the room mesh. Place blue and orange portals on detected surfaces.');
