@@ -92,6 +92,7 @@ final class PortalRenderer implements GLSurfaceView.Renderer {
             drawScan();
             drawPortalWindow(portalA,portalB,frame.getCamera().getPose());
             drawPortalWindow(portalB,portalA,frame.getCamera().getPose());
+            GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
             drawPortal(portalA,new float[]{.02f,.62f,1f,1f});
             drawPortal(portalB,new float[]{1f,.34f,.035f,1f});
             if(cubeActive)stepPhysics(s,frame);
