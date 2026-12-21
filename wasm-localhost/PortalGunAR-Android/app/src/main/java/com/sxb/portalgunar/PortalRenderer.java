@@ -42,7 +42,7 @@ final class PortalRenderer implements GLSurfaceView.Renderer {
     private Anchor portalA,portalB;
     private final ArrayList<Float> scanPoints=new ArrayList<>();
     private static final int MAX_SCAN_POINTS=45000;
-    private long lastFrameNanos;
+    private long lastFrameNanos,cubeStartNanos;
     private boolean cubeActive;
     private final float[] cubePos=new float[3],cubeVel=new float[3],previousCubePos=new float[3];
     private static final float CUBE_HALF=.055f;
@@ -208,7 +208,7 @@ final class PortalRenderer implements GLSurfaceView.Renderer {
         float[] p=camera.transformPoint(new float[]{0,0,-.55f});
         float[] v=camera.rotateVector(new float[]{0,0,-2.6f});
         System.arraycopy(p,0,cubePos,0,3);System.arraycopy(v,0,cubeVel,0,3);
-        System.arraycopy(p,0,previousCubePos,0,3);lastFrameNanos=System.nanoTime();cubeActive=true;
+        System.arraycopy(p,0,previousCubePos,0,3);lastFrameNanos=System.nanoTime();cubeStartNanos=lastFrameNanos;cubeActive=true;
     }
     private void stepPhysics(Session s,Frame frame){
         long now=System.nanoTime();float dt=lastFrameNanos==0?.016f:Math.min(.033f,(now-lastFrameNanos)*1e-9f);lastFrameNanos=now;
@@ -233,7 +233,7 @@ final class PortalRenderer implements GLSurfaceView.Renderer {
         Matrix.setIdentityM(model,0);Matrix.translateM(model,0,cubePos[0],cubePos[1],cubePos[2]);
         Matrix.scaleM(model,0,CUBE_HALF,CUBE_HALF,CUBE_HALF);
         drawGeometry(cubeVertices,GLES20.GL_TRIANGLES,36,model,new float[]{.94f,.96f,1f,1f},1f);
-        if(cubePos[1]<-8||now-lastFrameNanos>12_000_000_000L)cubeActive=false;
+        if(cubePos[1]<-8||now-cubeStartNanos>12_000_000_000L)cubeActive=false;
     }
     /** Crossing a portal plane maps position and velocity through the paired anchor transforms. */
     private boolean tryTeleport(Anchor from,Anchor to){
