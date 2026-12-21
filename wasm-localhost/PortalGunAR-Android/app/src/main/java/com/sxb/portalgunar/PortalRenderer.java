@@ -186,6 +186,7 @@ final class PortalRenderer implements GLSurfaceView.Renderer {
         GLES20.glStencilFunc(GLES20.GL_EQUAL,1,0xFF);
         GLES20.glStencilOp(GLES20.GL_KEEP,GLES20.GL_KEEP,GLES20.GL_KEEP);
         GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+        GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
         System.arraycopy(virtualVp,0,vp,0,16);
         float[] pts=new float[scanPoints.size()];
         for(int i=0;i<pts.length;i++)pts[i]=scanPoints.get(i);
