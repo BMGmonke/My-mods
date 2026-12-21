@@ -162,7 +162,7 @@ final class PortalRenderer implements GLSurfaceView.Renderer {
     private void drawRoomMesh(float[] color){
         int count=scanMesh.size()/3;if(count==0)return;
         float[] data=new float[scanMesh.size()];for(int i=0;i<data.length;i++)data[i]=scanMesh.get(i);
-        drawGeometry(buffer(data),GLES20.GL_TRIANGLES,count,vp,color,1f);
+        drawRaw(buffer(data),GLES20.GL_TRIANGLES,count,vp,color,1f);
     }
     private void drawScan(){
         drawRoomMesh(new float[]{.58f,.72f,.82f,.72f});
@@ -218,7 +218,7 @@ final class PortalRenderer implements GLSurfaceView.Renderer {
         System.arraycopy(virtualVp,0,vp,0,16);
         float[] pts=new float[scanPoints.size()];
         for(int i=0;i<pts.length;i++)pts[i]=scanPoints.get(i);
-        drawGeometry(buffer(pts),GLES20.GL_TRIANGLES,scanMesh.size()/3,virtualVp,new float[]{.68f,.82f,.92f,.92f},1f);
+        drawRaw(buffer(toFloatArray(scanMesh)),GLES20.GL_TRIANGLES,scanMesh.size()/3,virtualVp,new float[]{.68f,.82f,.92f,.92f},1f);
         drawPoints(buffer(pts),pts.length/3,new float[]{.35f,.95f,1f,1f});
         System.arraycopy(savedVp,0,vp,0,16);
         GLES20.glDisable(GLES20.GL_STENCIL_TEST);
@@ -276,8 +276,12 @@ final class PortalRenderer implements GLSurfaceView.Renderer {
         float[] worldV=b.rotateVector(localV);System.arraycopy(worldV,0,cubeVel,0,3);
         System.arraycopy(cubePos,0,previousCubePos,0,3);return true;
     }
+    private static float[] toFloatArray(ArrayList<Float> list){float[] out=new float[list.size()];for(int i=0;i<out.length;i++)out[i]=list.get(i);return out;}
+    private void drawRaw(FloatBuffer vertices,int mode,int count,float[] matrix,float[] color,float pointSize){
+        if(count<=0)return;GLES20.glUseProgram(objectProgram);GLES20.glUniformMatrix4fv(objectMvp,1,false,matrix,0);GLES20.glUniform4fv(objectColor,1,color,0);GLES20.glUniform1f(GLES20.glGetUniformLocation(objectProgram,"uPointSize"),pointSize);vertices.position(0);GLES20.glEnableVertexAttribArray(objectPosition);GLES20.glVertexAttribPointer(objectPosition,3,GLES20.GL_FLOAT,false,0,vertices);GLES20.glDrawArrays(mode,0,count);GLES20.glDisableVertexAttribArray(objectPosition);
+    }
     private void drawGeometry(FloatBuffer vertices,int mode,int count,float[] transform,float[] color,float pointSize){
-        if(transform==vp)System.arraycopy(vp,0,mvp,0,16);else Matrix.multiplyMM(mvp,0,vp,0,transform,0);GLES20.glUseProgram(objectProgram);
+        Matrix.multiplyMM(mvp,0,vp,0,transform,0);GLES20.glUseProgram(objectProgram);
         GLES20.glUniformMatrix4fv(objectMvp,1,false,mvp,0);GLES20.glUniform4fv(objectColor,1,color,0);
         GLES20.glUniform1f(GLES20.glGetUniformLocation(objectProgram,"uPointSize"),pointSize);
         vertices.position(0);GLES20.glEnableVertexAttribArray(objectPosition);
