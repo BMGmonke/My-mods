@@ -32,7 +32,7 @@ final class PortalRenderer implements GLSurfaceView.Renderer {
     private volatile Session session;
     private int cameraTexture=-1,cameraProgram,objectProgram;
     private int cameraPosition,cameraUv,cameraSampler,objectPosition,objectMvp,objectColor;
-    private FloatBuffer quadVertices,uvBuffer,ringVertices,cubeVertices;
+    private FloatBuffer quadVertices,uvBuffer,ringVertices,diskVertices,cubeVertices;
     private FloatBuffer scanBuffer;
     private final float[] projection=new float[16],view=new float[16],vp=new float[16];
     private final float[] model=new float[16],mvp=new float[16];
@@ -68,7 +68,7 @@ final class PortalRenderer implements GLSurfaceView.Renderer {
         objectMvp=GLES20.glGetUniformLocation(objectProgram,"uMvp");
         objectColor=GLES20.glGetUniformLocation(objectProgram,"uColor");
         quadVertices=buffer(new float[]{-1,-1,1,-1,-1,1,1,1});
-        uvBuffer=buffer(uvInput);ringVertices=makeRing(.24f,.205f,64);cubeVertices=makeCube();
+        uvBuffer=buffer(uvInput);ringVertices=makeRing(.24f,.205f,64);diskVertices=makeDisk(.235f,64);cubeVertices=makeCube();
         int[] ids=new int[1];GLES20.glGenTextures(1,ids,0);cameraTexture=ids[0];
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,cameraTexture);
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);
@@ -90,6 +90,8 @@ final class PortalRenderer implements GLSurfaceView.Renderer {
             if(tapPending){tapPending=false;placePortal(frame,tapX,tapY);}
             if(launchPending){launchPending=false;launchCube(frame);}
             drawScan();
+            drawPortalWindow(portalA,portalB,frame.getCamera().getPose());
+            drawPortalWindow(portalB,portalA,frame.getCamera().getPose());
             drawPortal(portalA,new float[]{.02f,.62f,1f,1f});
             drawPortal(portalB,new float[]{1f,.34f,.035f,1f});
             if(cubeActive)stepPhysics(s,frame);
@@ -158,6 +160,40 @@ final class PortalRenderer implements GLSurfaceView.Renderer {
             }
         }
     }
+
+    /** Draws the accumulated room scan from the paired portal's virtual camera,
+     * masked to the portal aperture using the GLES stencil buffer. */
+    private void drawPortalWindow(Anchor source,Anchor destination,Pose realCamera){
+        if(source==null||destination==null||scanPoints.isEmpty()||
+           source.getTrackingState()!=TrackingState.TRACKING||destination.getTrackingState()!=TrackingState.TRACKING)return;
+        Pose halfTurn=Pose.makeRotation(new float[]{0f,1f,0f,0f});
+        Pose relative=source.getPose().inverse().compose(realCamera);
+        Pose virtualCamera=destination.getPose().compose(halfTurn.compose(relative));
+        float[] virtualView=new float[16],virtualVp=new float[16],savedVp=vp.clone();
+        virtualCamera.inverse().toMatrix(virtualView,0);
+        Matrix.multiplyMM(virtualVp,0,projection,0,virtualView,0);
+
+        GLES20.glClear(GLES20.GL_STENCIL_BUFFER_BIT);
+        GLES20.glEnable(GLES20.GL_STENCIL_TEST);
+        GLES20.glStencilMask(0xFF);
+        GLES20.glStencilFunc(GLES20.GL_ALWAYS,1,0xFF);
+        GLES20.glStencilOp(GLES20.GL_KEEP,GLES20.GL_KEEP,GLES20.GL_REPLACE);
+        GLES20.glColorMask(false,false,false,false);
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+        float[] pose=new float[16];source.getPose().toMatrix(pose,0);
+        drawGeometry(diskVertices,GLES20.GL_TRIANGLE_FAN,66,pose,new float[]{0,0,0,0},1f);
+        GLES20.glColorMask(true,true,true,true);
+        GLES20.glStencilFunc(GLES20.GL_EQUAL,1,0xFF);
+        GLES20.glStencilOp(GLES20.GL_KEEP,GLES20.GL_KEEP,GLES20.GL_KEEP);
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+        System.arraycopy(virtualVp,0,vp,0,16);
+        float[] pts=new float[scanPoints.size()];
+        for(int i=0;i<pts.length;i++)pts[i]=scanPoints.get(i);
+        drawPoints(buffer(pts),pts.length/3,new float[]{.35f,.95f,1f,1f});
+        System.arraycopy(savedVp,0,vp,0,16);
+        GLES20.glDisable(GLES20.GL_STENCIL_TEST);
+    }
+
     private void drawPortal(Anchor anchor,float[] color){
         if(anchor==null||anchor.getTrackingState()!=TrackingState.TRACKING)return;
         anchor.getPose().toMatrix(model,0);
@@ -219,6 +255,11 @@ final class PortalRenderer implements GLSurfaceView.Renderer {
         GLES20.glDrawArrays(mode,0,count);GLES20.glDisableVertexAttribArray(objectPosition);
     }
     private static FloatBuffer buffer(float[] v){FloatBuffer b=ByteBuffer.allocateDirect(v.length*4).order(ByteOrder.nativeOrder()).asFloatBuffer();b.put(v).position(0);return b;}
+    private static FloatBuffer makeDisk(float radius,int n){
+        float[] v=new float[(n+2)*3];v[0]=0;v[1]=0;v[2]=0;
+        for(int i=0;i<=n;i++){double a=2*Math.PI*i/n;int k=(i+1)*3;v[k]=(float)Math.cos(a)*radius;v[k+1]=0;v[k+2]=(float)Math.sin(a)*radius;}
+        return buffer(v);
+    }
     private static FloatBuffer makeRing(float outer,float inner,int n){float[] v=new float[(n+1)*6];for(int i=0;i<=n;i++){double a=2*Math.PI*i/n;float x=(float)Math.cos(a),z=(float)Math.sin(a);int k=i*6;v[k]=x*outer;v[k+1]=0;v[k+2]=z*outer;v[k+3]=x*inner;v[k+4]=0;v[k+5]=z*inner;}return buffer(v);}
     private static FloatBuffer makeCube(){return buffer(new float[]{
         -1,-1,1,1,-1,1,1,1,1,-1,-1,1,1,1,1,-1,1,1,
