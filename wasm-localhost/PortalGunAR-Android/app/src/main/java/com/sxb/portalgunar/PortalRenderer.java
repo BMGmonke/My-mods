@@ -41,7 +41,9 @@ final class PortalRenderer implements GLSurfaceView.Renderer {
     private volatile boolean tapPending,launchPending;
     private Anchor portalA,portalB;
     private final ArrayList<Float> scanPoints=new ArrayList<>();
+    private final ArrayList<Float> scanMesh=new ArrayList<>();
     private static final int MAX_SCAN_POINTS=45000;
+    private static final int MAX_MESH_FLOATS=540000;
     private long lastFrameNanos,cubeStartNanos;
     private boolean cubeActive;
     private final float[] cubePos=new float[3],cubeVel=new float[3],previousCubePos=new float[3];
@@ -120,25 +122,50 @@ final class PortalRenderer implements GLSurfaceView.Renderer {
             CameraIntrinsics intr=frame.getCamera().getImageIntrinsics();
             float[] f=intr.getFocalLength(),c=intr.getPrincipalPoint();
             Pose camera=frame.getCamera().getPose();
-            for(int y=0;y<h;y+=4)for(int x=0;x<w;x+=4){
-                int offset=y*rowStride+x*pixelStride;
+            final int step=8,gw=(w+step-1)/step,gh=(h+step-1)/step;
+            float[][] grid=new float[gh][gw*3];
+            boolean[][] valid=new boolean[gh][gw];
+            for(int gy=0;gy<gh;gy++)for(int gx=0;gx<gw;gx++){
+                int x=gx*step,y=gy*step,offset=y*rowStride+x*pixelStride;
                 if(offset+1>=data.limit())continue;
                 int mm=(data.get(offset)&255)|((data.get(offset+1)&255)<<8);
                 if(mm<180||mm>6000)continue;
                 float z=mm*.001f;
                 float[] world=camera.transformPoint(new float[]{(x-c[0])*z/f[0],-(y-c[1])*z/f[1],-z});
-                if(scanPoints.size()/3>=MAX_SCAN_POINTS){
-                    for(int n=0;n<scanPoints.size()/6;n++)scanPoints.set(n*3,scanPoints.get(n*6));
-                    ArrayList<Float> compact=new ArrayList<>(scanPoints.size()/2);
-                    for(int n=0;n<scanPoints.size();n+=6){compact.add(scanPoints.get(n));compact.add(scanPoints.get(n+1));compact.add(scanPoints.get(n+2));}
-                    scanPoints.clear();scanPoints.addAll(compact);
-                }
-                scanPoints.add(world[0]);scanPoints.add(world[1]);scanPoints.add(world[2]);
+                int k=gx*3;grid[gy][k]=world[0];grid[gy][k+1]=world[1];grid[gy][k+2]=world[2];valid[gy][gx]=true;
+                if(scanPoints.size()/3<MAX_SCAN_POINTS){scanPoints.add(world[0]);scanPoints.add(world[1]);scanPoints.add(world[2]);}
+            }
+            // Join neighbouring depth samples into real world-space triangles.
+            int meshStart=scanMesh.size();
+            for(int gy=0;gy<gh-1;gy++)for(int gx=0;gx<gw-1;gx++){
+                if(!valid[gy][gx]||!valid[gy][gx+1]||!valid[gy+1][gx]||!valid[gy+1][gx+1])continue;
+                float[] a=grid[gy],b=grid[gy+1];int k=gx*3;
+                float ax=a[k],ay=a[k+1],az=a[k+2],bx=a[k+3],by=a[k+4],bz=a[k+5];
+                float cx=b[k],cy=b[k+1],cz=b[k+2],dx=b[k+3],dy=b[k+4],dz=b[k+5];
+                if(distance(ax,ay,az,bx,by,bz)>.18f||distance(ax,ay,az,cx,cy,cz)>.18f||
+                   distance(dx,dy,dz,bx,by,bz)>.18f||distance(dx,dy,dz,cx,cy,cz)>.18f)continue;
+                addTriangle(ax,ay,az,bx,by,bz,cx,cy,cz);
+                addTriangle(bx,by,bz,dx,dy,dz,cx,cy,cz);
+            }
+            if(scanMesh.size()>MAX_MESH_FLOATS){
+                int remove=scanMesh.size()-MAX_MESH_FLOATS;
+                remove=(remove/9)*9;
+                if(remove>0)scanMesh.subList(0,remove).clear();
             }
         }catch(NotYetAvailableException ignored){}catch(Exception ignored){}
         finally{if(image!=null)image.close();}
     }
+    private static float distance(float ax,float ay,float az,float bx,float by,float bz){float x=ax-bx,y=ay-by,z=az-bz;return (float)Math.sqrt(x*x+y*y+z*z);}
+    private void addTriangle(float ax,float ay,float az,float bx,float by,float bz,float cx,float cy,float cz){
+        scanMesh.add(ax);scanMesh.add(ay);scanMesh.add(az);scanMesh.add(bx);scanMesh.add(by);scanMesh.add(bz);scanMesh.add(cx);scanMesh.add(cy);scanMesh.add(cz);
+    }
+    private void drawRoomMesh(float[] color){
+        int count=scanMesh.size()/3;if(count==0)return;
+        float[] data=new float[scanMesh.size()];for(int i=0;i<data.length;i++)data[i]=scanMesh.get(i);
+        drawGeometry(buffer(data),GLES20.GL_TRIANGLES,count,vp,color,1f);
+    }
     private void drawScan(){
+        drawRoomMesh(new float[]{.58f,.72f,.82f,.72f});
         int count=scanPoints.size()/3;if(count==0)return;
         float[] data=new float[scanPoints.size()];for(int i=0;i<data.length;i++)data[i]=scanPoints.get(i);
         scanBuffer=buffer(data);drawPoints(scanBuffer,count,new float[]{.25f,.9f,1f,.92f});
@@ -191,6 +218,7 @@ final class PortalRenderer implements GLSurfaceView.Renderer {
         System.arraycopy(virtualVp,0,vp,0,16);
         float[] pts=new float[scanPoints.size()];
         for(int i=0;i<pts.length;i++)pts[i]=scanPoints.get(i);
+        drawGeometry(buffer(pts),GLES20.GL_TRIANGLES,scanMesh.size()/3,virtualVp,new float[]{.68f,.82f,.92f,.92f},1f);
         drawPoints(buffer(pts),pts.length/3,new float[]{.35f,.95f,1f,1f});
         System.arraycopy(savedVp,0,vp,0,16);
         GLES20.glDisable(GLES20.GL_STENCIL_TEST);
@@ -249,7 +277,7 @@ final class PortalRenderer implements GLSurfaceView.Renderer {
         System.arraycopy(cubePos,0,previousCubePos,0,3);return true;
     }
     private void drawGeometry(FloatBuffer vertices,int mode,int count,float[] transform,float[] color,float pointSize){
-        Matrix.multiplyMM(mvp,0,vp,0,transform,0);GLES20.glUseProgram(objectProgram);
+        if(transform==vp)System.arraycopy(vp,0,mvp,0,16);else Matrix.multiplyMM(mvp,0,vp,0,transform,0);GLES20.glUseProgram(objectProgram);
         GLES20.glUniformMatrix4fv(objectMvp,1,false,mvp,0);GLES20.glUniform4fv(objectColor,1,color,0);
         GLES20.glUniform1f(GLES20.glGetUniformLocation(objectProgram,"uPointSize"),pointSize);
         vertices.position(0);GLES20.glEnableVertexAttribArray(objectPosition);
