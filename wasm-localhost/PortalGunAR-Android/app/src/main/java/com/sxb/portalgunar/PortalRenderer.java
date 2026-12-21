@@ -45,7 +45,7 @@ final class PortalRenderer implements GLSurfaceView.Renderer {
 
     PortalRenderer(Context context) { this.context = context; }
 
-    void setSession(Session value) { session = value; }
+    void setSession(Session value) { session = value; if (cameraTexture > 0) session.setCameraTextureName(cameraTexture); }
     void queueTap(float x, float y) { tapX=x; tapY=y; tapPending=true; }
     void launchCube() { launchPending=true; }
 
