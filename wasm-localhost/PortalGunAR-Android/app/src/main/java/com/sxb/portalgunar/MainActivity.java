@@ -72,6 +72,7 @@ public final class MainActivity extends Activity {
                 config.setDepthMode(com.google.ar.core.Config.DepthMode.AUTOMATIC);
             session.configure(config);
             renderer.setSession(session);
+            session.resume();
             status.setText("Scan the room. Tap a detected floor twice to place linked portals.");
             surface.onResume();
         } catch(Exception e){status.setText("AR startup failed: "+e.getClass().getSimpleName()+": "+e.getMessage());}
