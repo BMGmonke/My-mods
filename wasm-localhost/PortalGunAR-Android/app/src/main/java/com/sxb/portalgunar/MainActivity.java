@@ -30,6 +30,7 @@ public final class MainActivity extends Activity {
         FrameLayout root=new FrameLayout(this);
         surface=new GLSurfaceView(this);
         surface.setEGLContextClientVersion(2);
+        surface.setEGLConfigChooser(8,8,8,8,16,8); // request an 8-bit stencil buffer for portal apertures
         renderer=new PortalRenderer(this);
         surface.setRenderer(renderer);
         surface.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
